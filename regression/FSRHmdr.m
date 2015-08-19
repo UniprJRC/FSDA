@@ -5,39 +5,48 @@ function [mdr,Un,BB,Bgls,S2,Hetero,WEI] = FSRHmdr(y,X,Z,bsb,varargin)
 %
 % Required input arguments:
 %
-%  y:            A vector with n elements that contains the response variables.
+%    y:         Response variable. Vector. Response variable, specified as
+%               a vector of length n, where n is the number of
+%               observations. Each entry in y is the response for the
+%               corresponding row of X.
 %               Missing values (NaN's) and infinite values (Inf's) are
 %               allowed, since observations (rows) with missing or infinite
 %               values will automatically be excluded from the
 %               computations.
-%  X :           Data matrix of explanatory variables (also called
-%               'regressors') of dimension (n x p-1).
+%  X :          Predictor variables in the regression equation. Matrix.
+%               Matrix of explanatory variables (also called 'regressors')
+%               of dimension n x (p-1) where p denotes the number of
+%               explanatory variables including the intercept.
 %               Rows of X represent observations, and columns represent
-%               variables. Missing values (NaN's) and infinite values
-%               (Inf's) are allowed, since observations (rows) with missing
-%               or infinite values will automatically be excluded from the
-%               computations.
-%     Z :       n x r matrix or vector of length r.
+%               variables. By default, there is a constant term in the
+%               model, unless you explicitly remove it using input option
+%               intercept, so do not include a column of 1s in X. Missing
+%               values (NaN's) and infinite values (Inf's) are allowed,
+%               since observations (rows) with missing or infinite values
+%               will automatically be excluded from the computations.
+%     Z :       Predictor variables in the regression equation. Matrix. 
+%               n x r matrix or vector of length r.
 %               If Z is a n x r matrix it contains the r variables which
 %               form the scedastic function as follows (if input option art==1)
-%
+%               \[
 %               \omega_i = 1 + exp(\gamma_0 + \gamma_1 Z(i,1) + ...+ \gamma_{r} Z(i,r))
-%
+%               \]
 %               If Z is a vector of length r it contains the indexes of the
 %               columns of matrix X which form the scedastic function as
 %               follows
-%
+%               \[
 %               \omega_i = 1 +  exp(\gamma_0 + \gamma_1 X(i,Z(1)) + ...+
 %               \gamma_{r} X(i,Z(r)))
+%               \]
 %
 %               Therefore, if for example the explanatory variables
-%               responsible for heteroscedisticity are columns 3 and 5
+%               responsible for heteroscedasticity are columns 3 and 5
 %               of matrix X, it is possible to use both the sintax
 %                    FSRHmdr(y,X,X(:,[3 5]),0)
 %               or the sintax
 %                    FSRHmdr(y,X,[3 5],0)
-%  bsb :         list of units forming the initial subset, if bsb=0
-%               (default) then the procedure starts with p units randomly
+%  bsb :        list of units forming the initial subset. Vector | 0. If
+%               bsb=0 then the procedure starts with p units randomly
 %               chosen else if bsb is not 0 the search will start with
 %               m0=length(bsb)
 %
@@ -58,6 +67,23 @@ function [mdr,Un,BB,Bgls,S2,Hetero,WEI] = FSRHmdr(y,X,Z,bsb,varargin)
 %               if 0, no constant term will be included.
 %               Example - 'intercept',1
 %               Data Types - double
+% modeltype:    Parametric function to be used in the skedastic equation.
+%               String.
+%               If modeltype is 'arc' (default) than the skedastic function is
+%               modelled as follows
+%               \[
+%               \sigma^2_i = \sigma^2 (1 + \exp(\gamma_0 + \gamma_1 Z(i,1) +
+%                           \cdots + \gamma_{r} Z(i,r)))
+%               \]
+%               on the other hand, if modeltype is 'har' then traditional
+%               formulation due to Harvey is used as follows
+%               \[
+%               \sigma^2_i = \exp(\gamma_0 + \gamma_1 Z(i,1) + \cdots +
+%                           \gamma_{r} Z(i,r)) =\sigma^2 (\exp(\gamma_1
+%                           Z(i,1) + \cdots + \gamma_{r} Z(i,r))
+%               \]
+%               Example - 'modeltype','har' 
+%               Data Types - string
 %  plots :    Plot on the screen. Scalar.
 %               If equal to one a plot of Bayesian minimum deletion residual
 %               appears  on the screen with 1 per cent, 50 per cent and 99 per cent confidence
@@ -142,8 +168,8 @@ function [mdr,Un,BB,Bgls,S2,Hetero,WEI] = FSRHmdr(y,X,Z,bsb,varargin)
 %               ...
 %               last column = units forming subset in the final step (i.e.
 %               all units).
-%  Bols:         (n-init+1) x (p+1) matrix containing the monitoring of
-%               estimated beta coefficients in each step of the forward
+%  Bgls:         (n-init+1) x (p+1) matrix containing the monitoring of
+%               estimated beta (GLS) coefficients in each step of the forward
 %               search.
 %  S2:           (n-init+1) x 3 matrix containing the monitoring of S2 (2nd
 %               column)and R2 (third column) in each step of the forward
@@ -185,7 +211,7 @@ function [mdr,Un,BB,Bgls,S2,Hetero,WEI] = FSRHmdr(y,X,Z,bsb,varargin)
 %}
 
 %{
-    % FSRHmdr with otpional arguments.
+    % FSRHmdr with optional arguments.
     % Specifying the search initialization.
     mdr=FSRHmdr(y,X,Z,0,'init',round(length(y)/2));
 %}
@@ -208,7 +234,7 @@ function [mdr,Un,BB,Bgls,S2,Hetero,WEI] = FSRHmdr(y,X,Z,bsb,varargin)
 %}
 
 %{
-    % Monitor $\hat  beta$.
+    % Monitor $\hat  \beta$.
     % Monitor how the estimates of beta coefficients changes as the subset
     % size increases (matrix Bols).
     [mdr,Un,BB,Bols]=FSRHmdr(y,X,Z,0,'init',round(length(y)/2));
@@ -247,20 +273,20 @@ vvarargin=varargin;
 %% User options
 
 if n<40
-    init=p+1;
+    initdef=p+1;
 else
-    init=min(3*p+1,floor(0.5*(n+p+1)));
+    initdef=min(3*p+1,floor(0.5*(n+p+1)));
 end
 
 % Default for vector bsbsteps which indicates for which steps of the fwd
 % search units forming subset have to be saved
 if n<=5000
-    bsbstepdef = initdef:n;
+    bsbstepdef = 0;
 else
     bsbstepdef = [initdef 100:100:100*floor(n/100)];
 end
 
-options=struct('intercept',1,'init',init,'plots',0,'nocheck',0,'msg',1,...
+options=struct('intercept',1,'init',initdef,'plots',0,'nocheck',0,'msg',1,...
     'constr','','bsbmfullrank',1,'modeltype','art','gridsearch',0,'bsbsteps',bsbstepdef);
 
 UserOptions=varargin(1:2:length(varargin));
@@ -277,7 +303,7 @@ end
 if nargin<4
     error('FSDA:FSRHmdr:missingInputs','Initial subset is missing');
 end
-%init1=options.init;
+
 if nargin > 4
     
     % Write in structure 'options' the options chosen by the user
@@ -338,22 +364,22 @@ end
 ini0=length(bsb);
 
 % check init
-init1=options.init;
-if  init1 <p+1;
-    mess=sprintf(['Attention : init1 should be larger than p. \n',...
+init=options.init;
+if  init <p+1;
+    mess=sprintf(['Attention : init should be larger than p. \n',...
         'It is set to p+1.']);
     disp(mess);
-    init1=p+1;
-elseif init1<ini0;
-    mess=sprintf(['Attention : init1 should be >= length of supplied subset. \n',...
+    init=p+1;
+elseif init<ini0;
+    mess=sprintf(['Attention : init should be >= length of supplied subset. \n',...
         'It is set equal to ' num2str(length(bsb)) ]);
     disp(mess);
-    init1=ini0;
-elseif init1>=n;
+    init=ini0;
+elseif init>=n;
     mess=sprintf(['Attention : init1 should be smaller than n. \n',...
         'It is set to n-1.']);
     disp(mess);
-    init1=n-1;
+    init=n-1;
 end
 
 msg=options.msg;
@@ -379,24 +405,25 @@ seq100=100*(1:1:ceil(n/100));
 
 % Matrix Bgls will contain the GLS beta coefficients in each step of the fwd
 % search. The first column of Bgls contains the fwd search index
-Bgls=[(init1:n)' NaN(n-init1+1,p)];     %initial value of beta coefficients is set to NaN
+Bgls=[(init:n)' NaN(n-init+1,p)];     %initial value of beta coefficients is set to NaN
 
 % S2 = (n-init1+1) x 3 matrix which will contain:
 % 1st col = fwd search index
 % 2nd col = S2= \sum e_i^2 / (m-p)
 % 3rd col = R^2
-S2=[(init1:n)' NaN(n-init1+1,2)];        %initial value of S2 (R2) is set to NaN
+S2=[(init:n)' NaN(n-init+1,2)];        %initial value of S2 (R2) is set to NaN
 
 % mdr = (n-init1-1) x 2 matrix which will contain min deletion residual
 % among nobsb r_i^*
-mdr=[(init1:n-1)'  NaN(n-init1,1)];      %initial value of mdr is set to NaN
+mdr=[(init:n-1)'  NaN(n-init,1)];      %initial value of mdr is set to NaN
 
+bsbsteps=options.bsbsteps;
 % Matrix BB will contain the units forming subset in each step (or in
 % selected steps) of the forward search. The first column contains
 % information about units forming subset at step init1.
 if bsbsteps == 0
-    bsbsteps=init1:n;
-    BB = NaN(n,n-init1+1);
+    bsbsteps=init:n;
+    BB = NaN(n,n-init+1);
 else
     BB = NaN(n,length(bsbsteps));
 end
@@ -410,14 +437,14 @@ ij=1;
 % 1st col = fwd search index
 % 2nd col = estimate of alpha in the scedastic equation
 % 3rd col = estimate of gamma in the scedastic equation
-Hetero=[(init1:n)' NaN(n-init1+1,size(Z,2)+1)];
+Hetero=[(init:n)' NaN(n-init+1,size(Z,2)+1)];
 
 % Matrix which contains in each column the estimate of the weights
-WEI = NaN(n,n-init1+1);
+WEI = NaN(n,n-init+1);
 
 %  Un is a Matrix whose 2nd column:11th col contains the unit(s) just
 %  included.
-Un = cat(2 , (init1+1:n)' , NaN(n-init1,10));
+Un = cat(2 , (init+1:n)' , NaN(n-init,10));
 
 hhh=1;
 %% Start of the forward search
@@ -481,9 +508,9 @@ else
             % at step m
             % Xw = [X(:,1) .* sqweights X(:,2) .* sqweights ... X(:,end) .* sqweights]
             Xw = bsxfun(@times, X, sqweights);
-            if (mm>=init1);
+            if (mm>=init);
                 % Store weights
-                WEI(:,mm-init1+1)=sqweights;
+                WEI(:,mm-init+1)=sqweights;
             end
             yw = y .* sqweights;
             Xb=Xw(bsb,:);
@@ -506,7 +533,7 @@ else
         
         r(:,2)=e.^2;
         
-        if (mm>=init1);
+        if (mm>=init);
             
             % Store units belonging to the subset
             if intersect(mm,bsbsteps)==mm
@@ -517,16 +544,16 @@ else
             
             if NoRankProblem
                 % Store beta coefficients if there is no rank problem
-                Bgls(mm-init1+1,2:p+1)=b';
+                Bgls(mm-init+1,2:p+1)=b';
                 % Store parameters of the scedastic equation
-                Hetero(mm-init1+1,2:end)=HET.Gamma(:,1)';
+                Hetero(mm-init+1,2:end)=HET.Gamma(:,1)';
                 
                 % Compute and store estimate of sigma^2
                 % using y and X transformed
                 Sb=(resBSB)'*(resBSB)/(mm-p);
-                S2(mm-init1+1,2)=Sb;
+                S2(mm-init+1,2)=Sb;
                 % Store R2
-                S2(mm-init1+1,3)=1-var(resBSB)/var(yb);
+                S2(mm-init+1,3)=1-var(resBSB)/var(yb);
                 
                 if mm<n
                     mAm=Xb'*Xb; % HHH
@@ -554,10 +581,10 @@ else
                     
                     % Store minimum deletion residual in matrix mdr
                     selmdr=sortrows(ord,1);
-                    if S2(mm-init1+1,2)==0
-                        warning('FSDA:FSRHmdr:ZeroS2','Value of S2 at step %d is zero, mdr is NaN',mm-init1+1);
+                    if S2(mm-init+1,2)==0
+                        warning('FSDA:FSRHmdr:ZeroS2','Value of S2 at step %d is zero, mdr is NaN',mm-init+1);
                     else
-                        mdr(mm-init1+1,2)=sqrt(selmdr(1,1)/HET.sigma2);
+                        mdr(mm-init+1,2)=sqrt(selmdr(1,1)/HET.sigma2);
                     end
                 end  %if mm<n
             end   %~RankProblem
@@ -586,18 +613,18 @@ else
             yb=y(bsb);    % subset of y     HHH   OK
             Zb=Z(bsb,:);  % subset of Z
             
-            if mm>=init1;
+            if mm>=init;
                 unit=setdiff(bsb,oldbsb);
                 
                 % If the interchange involves more than 10 units, store only the
                 % first 10.
                 if length(unit)<=10
-                    Un(mm-init1+1,2:(length(unit)+1))=unit;
+                    Un(mm-init+1,2:(length(unit)+1))=unit;
                 else
                     if msg==1
                         disp(['Warning: interchange greater than 10 when m=' int2str(mm)]);
                         disp(['Number of units which entered=' int2str(length(unit))]);
-                        Un(mm-init1+1,2:end)=unit(1:10);
+                        Un(mm-init+1,2:end)=unit(1:10);
                     end
                 end
             end
@@ -620,7 +647,7 @@ else
         quant=[0.01;0.5;0.99];
         % Compute theoretical envelops for minimum deletion residual based on all
         % the observations for the above quantiles.
-        [gmin] = FSRenvmdr(n,p,'prob',quant,'init',init1,'exact',1);
+        [gmin] = FSRenvmdr(n,p,'prob',quant,'init',init,'exact',1);
         plot(mdr(:,1),mdr(:,2));
         
         % Superimpose 1%, 99%, 99.9% envelopes based on all the observations

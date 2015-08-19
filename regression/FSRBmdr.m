@@ -62,7 +62,8 @@ function [mdrB,Un,BB,BBayes,S2Bayes] = FSRBmdr(y, X, beta0, R, tau0, n0, varargi
 %                   p+1, if the sample size is smaller than 40;
 %                   min(3*p+1,floor(0.5*(n+p+1))), otherwise.
 %               The minimum value of init is 0. In this case in the first
-%               step we just use prior information
+%               step we start monitoring at step m=0 (step just based on
+%               prior information)
 %               Example - 'init',100 starts monitoring from step m=100
 %               Data Types - double
 %  intercept :   Indicator for constant term. Scalar.
@@ -248,7 +249,7 @@ end
 
 % Default for vector bsbsteps which indicates for which steps of the fwd
 % search units forming subset have to be saved
-if n<=5000
+if n<=500
     bsbstepdef = initdef:n;
 else
     bsbstepdef = [initdef 100:100:100*floor(n/100)];
