@@ -10,55 +10,85 @@ function [mdrrs,BBrs]=FSRmdrrs(y,X,varargin)
 %
 % Required input arguments:
 %
-%  y:           A vector with n elements that contains the response variables.
+%    y:         Response variable. Vector. Response variable, specified as
+%               a vector of length n, where n is the number of
+%               observations. Each entry in y is the response for the
+%               corresponding row of X.
 %               Missing values (NaN's) and infinite values (Inf's) are
 %               allowed, since observations (rows) with missing or infinite
 %               values will automatically be excluded from the
 %               computations.
-%  X :          Data matrix of explanatory variables (also called
-%               'regressors') of dimension (n x p-1).
+%  X :          Predictor variables. Matrix. Matrix of explanatory
+%               variables (also called 'regressors') of dimension n x (p-1)
+%               where p denotes the number of explanatory variables
+%               including the intercept.
 %               Rows of X represent observations, and columns represent
-%               variables. Missing values (NaN's) and infinite values
-%               (Inf's) are allowed, since observations (rows) with missing
-%               or infinite values will automatically be excluded from the
-%               computations.
-%
+%               variables. By default, there is a constant term in the
+%               model, unless you explicitly remove it using input option
+%               intercept, so do not include a column of 1s in X. Missing
+%               values (NaN's) and infinite values (Inf's) are allowed,
+%               since observations (rows) with missing or infinite values
+%               will automatically be excluded from the computations.%
 %
 % Optional input arguments:
 %
-%  intercept :  If 1, a model with constant term will be fitted (default);
-%               if 0, no constant term will be included.
-%       init :  scalar, specifies the point where to initialize the search
-%               and start monitoring the required diagnostics. If not
-%               specified, it is set equal to p+1.
-%   bsbsteps :  vector which specifies for which steps of the fwd search it
-%               is necessary to save the units forming subset for each
-%               random start. If bsbsteps is 0 for each random start we
-%               store the units forming subset in all steps. The default is
-%               store the units forming subset in all steps if n<=500 else
-%               to store the units forming subset at step init and steps
-%               which are multiple of 100. For example, if n=753 and
-%               init=6, units forming subset are stored for m=init, 100,
-%               200, 300, 400, 500 and 600. 
+%  init :       Search initialization. Scalar. 
+%               It specifies the point where to initialize the search and
+%               start monitoring required diagnostics. If it is not
+%               specified it is set equal to:
+%                   p+1, if the sample size is smaller than 40;
+%                   min(3*p+1,floor(0.5*(n+p+1))), otherwise.
+%               Example - 'init',100 starts monitoring from step m=100 
+%               Data Types - double
+%  intercept :  Indicator for constant term. Scalar. If 1, a model with
+%               constant term will be fitted (default), if 0, no constant
+%               term will be included.
+%               Example - 'intercept',1 
+%               Data Types - double
+%   bsbsteps :  Save the units forming subsets. Vector. It specifies for
+%               which steps of the fwd search it
+%               is necessary to save the units forming subsets. If bsbsteps
+%               is 0 we store the units forming subset in all steps. The
+%               default is store the units forming subset in all steps if
+%               n<=5000, else to store the units forming subset at steps
+%               init and steps which are multiple of 100. For example, as
+%               default, if n=753 and init=6,
+%               units forming subset are stored for
+%               m=init, 100, 200, 300, 400, 500 and 600.
+%               Example - 'bsbsteps',[100 200] stores the unis forming
+%               subset in steps 100 and 200.
+%               Data Types - double
 %               REMARK: vector bsbsteps must contain numbers from init to
 %               n. if min(bsbsteps)<init a warning message will appear on
 %               the screen.  
-%     nsimul :  scalar, number of random starts. Default value=200.
-%   nocheck  :  Scalar. If nocheck is equal to 1, no check is performed on
-%               matrix y and matrix X, which are left unchanged. In other
-%               words the additional column of ones for the intercept is
-%               not added. As default nocheck=0.
-%     constr :  r x 1 vector which contains the list of units which are
+%     nsimul :  number of random starts. Scalar. The default value is200.
+%               Example - 'nsimul',300
+%               Data Types - double
+%  nocheck:     Check input arguments. Scalar. If nocheck is equal to 1 no check is performed on
+%               matrix y and matrix X. Notice that y and X are left
+%               unchanged. In other words the additioanl column of ones for
+%               the intercept is not added. As default nocheck=0. The
+%               controls on h, alpha and nsamp still remain
+%               Example - 'nocheck',1 
+%               Data Types - double
+%  constr :     Constrained search. Vector. r x 1 vector which contains the list of units which are
 %               forced to join the search in the last r steps. The default
-%               is constr=''.  No constraint is imposed.
-%      plots :  scalar. If equal to one a plot of random starts minimum
-%               deletion residual appears  on the screen with 1%, 50% and
-%               99% confidence bands else (default) no plot is shown.
+%               is constr=''.  No constraint is imposed
+%               Example - 'constr',[1:10] forces the first 10 units to join
+%               the subset in the last 10 steps
+%               Data Types - double
+%  plots :      Plot on the screen. Scalar. If equal to one a plot of
+%               random starts minimum deletion residual appears  on the
+%               screen with 1%, 50% and 99% confidence bands else (default)
+%               no plot is shown.
+%               Example - 'plots',1 
+%               Data Types - double
 %               Remark: the plot which is produced is very simple. In order
 %               to control a series of options in this plot and in order to
 %               connect it dynamically to the other forward plots it is
 %               necessary to use function mdrrsplot.
-%   numpool :  scalar. If numpool > 1, the routine automatically checks
+%   numpool :  use parallel computing and parfor. Scalar. 
+%               If numpool > 1, the routine automatically checks
 %               if the Parallel Computing Toolbox is installed and
 %               distributes the random starts over numpool parallel
 %               processes. If numpool <= 1, the random starts are run
@@ -88,18 +118,24 @@ function [mdrrs,BBrs]=FSRmdrrs(y,X,varargin)
 %               - setting the NumWorkers option in the local cluster profile
 %                 settings to the number of logical cores (Remark 2).
 %               - setting numpool to the desired number of workers;
-%  cleanpool :  cleanpool is 1 if the parallel pool has to be cleaned after
+%               Example - 'numpool',8 
+%               Data Types - double
+%  cleanpool :  clean pool after execution. Scalar.
+%               cleanpool is 1 if the parallel pool has to be cleaned after
 %               the execution of the random starts. Otherwise it is 0.
 %               The default value of cleanpool is 1.
 %               Clearly this option has an effect just if previous option
 %               numpool is > 1.
-%       msg  :  scalar which controls whether to display or not messages
+%               Example - 'clarnpool',false 
+%               Data Types - boolean
+%  msg  :       Level of output to display. Scalar. 
+%               Scalar which controls whether to display or not messages
 %               about random start progress. More precisely, if previous
 %               option numpool>1, then a progress bar is displayed, on
 %               the other hand a message will be displayed on the screen
 %               when 10%, 25%, 50%, 75% and 90% of the random starts have
 %               been accomplished
-%               REMARK: in order to create the progress bar when nparpool>1
+%               In order to create the progress bar when nparpool>1
 %               the program writes on a temporary .txt file in the folder
 %               where the user is working. Therefore it is necessary to
 %               work in a folder where the user has write permission. If this
@@ -108,6 +144,8 @@ function [mdrrs,BBrs]=FSRmdrrs(y,X,varargin)
 %               message will appear on the screen:
 %                   Error using ProgressBar (line 57)
 %                   Do you have write permissions for C:\Program Files\MATLAB?
+%               Example - 'msg',1 
+%               Data Types - double
 %
 %  Remark:      The user should only give the input arguments that have to
 %               change their default value. The name of the input arguments
@@ -121,15 +159,16 @@ function [mdrrs,BBrs]=FSRmdrrs(y,X,varargin)
 %
 % Output:
 %
-%       mdrrs:  (n-init)-by-(nsimul+1) matrix which contains the monitoring
+%       mdrrs:  random start minimum deletion residual. Matrix.
+%               (n-init)-by-(nsimul+1) matrix which contains the monitoring
 %               of minimum deletion residual at each step of the forward
 %               search for each random start.
 %               1st col = fwd search index (from init to n-1).
 %               2nd col = minimum deletion residual for random start 1.
 %               ...
 %               nsimul+1 col = minimum deletion residual for random start nsimul.
-%
-%       BBrs    3D array which contains the units belonging to the subset 
+%       BBrs :  units belonging to subset. 3D array.
+%               3D array which contains the units belonging to the subset 
 %               at the steps specified by input option bsbsteps. 
 %               If bsbsteps=0 BBrs has size n-by-(n-init+1)-by-nsimul. 
 %               In this case BBrs(:,:,j) with j=1, 2, ..., nsimul 
@@ -206,7 +245,7 @@ function [mdrrs,BBrs]=FSRmdrrs(y,X,varargin)
     figure
     % parfor of Parallel Computing Toolbox is used (if present in current computer)
     % and pool is not cleaned after % the execution of the random starts
-    [mdrrs,BBrs]=FSRmdrrs(y,X,'constr','','nsimul',100,'init',10,'plots',1,'cleanpool',0);
+    [mdrrs,BBrs]=FSRmdrrs(y,X,'constr','','nsimul',100,'init',10,'plots',1,'cleanpool',false);
     disp('The two peaks in the trajectories of minimum deletion residual (mdr).')
     disp('clearly show the presence of two groups.')
     disp('The decrease after the peak in the trajectories of mdr is due to the masking effect.')
@@ -240,7 +279,7 @@ function [mdrrs,BBrs]=FSRmdrrs(y,X,varargin)
     % parfor of Parallel Computing Toolbox is used (if present in current
     % computer) and pool is not cleaned after
     % the execution of the random starts
-    [mdrrs,BBrs]=FSRmdrrs(y,X,'constr','','nsimul',100,'init',10,'plots',1,'cleanpool',0);
+    [mdrrs,BBrs]=FSRmdrrs(y,X,'constr','','nsimul',100,'init',10,'plots',1,'cleanpool',false);
     disp('The two peaks in the trajectories of minimum deletion residual (mdr).')
     disp('clearly show the presence of two groups.')
     disp('The decrease after the peak in the trajectories of mdr is due to the masking effect.')
@@ -366,7 +405,7 @@ end
 
 nsimuldef = 200; % nsimuldef = default number of random starts
 options   = struct('intercept',1,'init',initdef,'plots',0,'nocheck',0,'msg',1,...
-    'constr','','nsimul',nsimuldef,'numpool',numpool, 'cleanpool', 1, ...
+    'constr','','nsimul',nsimuldef,'numpool',numpool, 'cleanpool', true, ...
     'bsbsteps',bsbstepdef);
 
 UserOptions=varargin(1:2:length(varargin));
@@ -526,7 +565,7 @@ if msg==1
 end
 
 % close parallel jobs if necessary
-if usePCT == 1 && cleanpool > 0
+if usePCT == 1 && cleanpool == true
     if usematlabpool
         matlabpool('close'); %#ok<DPOOL>
     else
