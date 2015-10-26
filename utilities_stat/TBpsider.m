@@ -1,7 +1,7 @@
 function psider=TBpsider(u,c)
 %TBpsider computes derivative of psi function (second derivative of rho function) for Tukey's biweight  
 %
-%<a href="matlab: docsearchFS('tbpsider')">Link to the help function</a>
+%<a href="matlab: docsearchFS('HUpsider')">Link to the help function</a>
 %
 %
 %  Required input arguments:
@@ -11,8 +11,8 @@ function psider=TBpsider(u,c)
 %    c :        scalar greater than 0 which controls the robustness/efficiency of the estimator 
 %               (beta in regression or mu in the location case ...) 
 %
-% Function TBpsider transforms vector x as follows 
-% TBpsider(x)=
+% Function HUpsider transforms vector x as follows 
+% HUpsider(x)=
 % 1- (x/c)^2 * [6- 5 (x/c)^2]    if |x/c|<=1 
 % 0                              if |x/c|>1
 %
@@ -32,7 +32,7 @@ function psider=TBpsider(u,c)
 % Written by FSDA team
 %
 %
-%<a href="matlab: docsearchFS('tbpsider')">Link to the help page for this function</a>
+%<a href="matlab: docsearchFS('HUpsider')">Link to the help page for this function</a>
 % Last modified 06-Feb-2015
 %
 % Examples:
@@ -40,8 +40,8 @@ function psider=TBpsider(u,c)
 %{
 
     x=-6:0.01:6;
-    psiTBder=TBpsider(x,2);
-    plot(x,psiTBder)
+    psiHUder=HUpsider(x,2);
+    plot(x,psiHUder)
     xlabel('x','Interpreter','Latex')
     ylabel('$\psi''(x)$','Interpreter','Latex')
 
