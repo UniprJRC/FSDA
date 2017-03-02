@@ -101,7 +101,7 @@ vvarargin=varargin;
 
 % Add the extra check on vector y
 if min(y)<0
-    error('FSDA:Score:ynegative','Score test cannot be computed because min(y) is smaller than 0')
+    error('FSDA:Score:ynegative','Score test using BoxCox cannot be computed because min(y) is smaller than 0. Please use Yeo-Johnson family')
 end
 
 options=struct('Lik',0,'la',[-1 -0.5 0 0.5 1],'nocheck',0,'intercept',0);
