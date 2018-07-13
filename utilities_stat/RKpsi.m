@@ -32,10 +32,10 @@ function psiRK = RKpsi(u,c, M)
 %
 % function RKpsi transforms vector u as follows
 % \[
-% TBrho(u)= \left\{
+% RKpsi(u)= \left\{
 %    \begin{array}{cc}
 % u &  0\leq |u| \leq M  \\
-%  \left(1-\left( \frac{u-M}{c} \right)^2 \right)^2 &  M \leq u \leq M+c \\
+% u \left(1-\left( \frac{u-M}{c} \right)^2 \right)^2 &  M \leq u \leq M+c \\
 % 0   &             u > M+c \\
 % \end{array}
 %    \right.
@@ -86,7 +86,7 @@ function psiRK = RKpsi(u,c, M)
 %}
 
 %{
-    %% Compare Rocke psi functions for 3 different values of bdp.
+    %% Compare Rocke psi function for 3 different values of bdp.
     close all
     x=0:0.01:6;
     % Number of variables v is fixed to 5
@@ -137,7 +137,7 @@ end
 if ~isempty(uu2)
     u2=u(uu2);
     psiRK(uu2)=u2.*(1- ((u2-M)/c).^2 ).^2;
- end
+end
 
 end
 %FScategory:UTISTAT
