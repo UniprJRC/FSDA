@@ -276,7 +276,7 @@ function brushedUnits=fanplot(out,varargin)
     X=XX(:,1:end-1);
     % FSRfan and fanplot with all default options
     [out]=FSRfan(y,X);
-    fanplot(out);
+    fanplotFS(out);
 %}
 %
 %{
@@ -289,7 +289,7 @@ function brushedUnits=fanplot(out,varargin)
     % parameter
     la=[-1 -0.5 0 0.5 1];
     [out]=FSRfan(y,X,'la',la);
-    fanplot(out);
+    fanplotFS(out);
 %}
 %
 %{
@@ -300,7 +300,7 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[-1 -0.5 0 0.5 1];
     [out]=FSRfan(y,X,'la',la);
-    fanplot(out,'databrush','1');
+    fanplotFS(out,'databrush','1');
 %}
 %
 %{
@@ -312,7 +312,7 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[-1 -0.5 0 0.5 1];
     [out]=FSRfan(y,X,'la',la);
-    fanplot(out,'databrush',{ 'persist' 'on' 'Label' 'on' 'RemoveLabels' 'off'});
+    fanplotFS(out,'databrush',{ 'persist' 'on' 'Label' 'on' 'RemoveLabels' 'off'});
 %}
 %
 %{
@@ -323,7 +323,7 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[-1 -0.5 0 0.5 1];
     [out]=FSRfan(y,X,'la',la);
-    fanplot(out,'databrush',{ 'bivarfit' '2' 'Label' 'on' 'RemoveLabels' 'off'});
+    fanplotFS(out,'databrush',{ 'bivarfit' '2' 'Label' 'on' 'RemoveLabels' 'off'});
 %}
 
 %{
@@ -338,9 +338,9 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[-1 -0.5 0 0.5 1];
     [out]=FSRfan(y,X,'la',la);
-    fanplot(out,'databrush',{'selectionmode','Brush'});
-    fanplot(out,'databrush',{'selectionmode' 'Lasso' 'persist' 'off'})
-    fanplot(out,'databrush',{'selectionmode' 'Rect' 'persist' 'on'})
+    fanplotFS(out,'databrush',{'selectionmode','Brush'});
+    fanplotFS(out,'databrush',{'selectionmode' 'Lasso' 'persist' 'off'})
+    fanplotFS(out,'databrush',{'selectionmode' 'Rect' 'persist' 'on'})
 %}
 
 %{
@@ -351,7 +351,7 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[-1 -0.5 0 0.5 1];
     [out]=FSRfan(y,X,'la',la);
-    fanplot(out,'datatooltip',1);
+    fanplotFS(out,'datatooltip',1);
 %}
 
 %{
@@ -361,7 +361,7 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[0 1/3 0.4 0.5];
     [out]=FSRfan(y,X,'la',la,'init',size(X,2)+2,'nsamp',20000);
-    fanplot(out,'xlimx',[100 300],'conflev',0.95);
+    fanplotFS(out,'xlimx',[100 300],'conflev',0.95);
 %}
 
 %{
@@ -372,7 +372,7 @@ function brushedUnits=fanplot(out,varargin)
     X=loyalty(:,1:3);
     la=[0 1/3 0.4 0.5];
     [outs]=FSRfan(y,X,'la',la,'init',size(X,2)+2,'nsamp',20000);
-    fanplot(outs,'xlimx',[10 520],'databrush',{'selectionmode' 'Brush' 'multivarfit' '2'})
+    fanplotFS(outs,'xlimx',[10 520],'databrush',{'selectionmode' 'Brush' 'multivarfit' '2'})
 %}
 
 %{
@@ -387,7 +387,7 @@ function brushedUnits=fanplot(out,varargin)
      nameX={'Number of visits', 'Age', 'Number of persons in the family'};
     %FlagSize controls how large must be the highlighted points. It is a
     %parametr of selectdataFS.
-     fanplot(out,'xlimx',[10 520],'lwd',1.5,'FontSize',11,'SizeAxesNum',11,'nameX',nameX,'namey',namey,'databrush',{'selectionmode' 'Brush'...
+     fanplotFS(out,'xlimx',[10 520],'lwd',1.5,'FontSize',11,'SizeAxesNum',11,'nameX',nameX,'namey',namey,'databrush',{'selectionmode' 'Brush'...
      'multivarfit' '2' 'FlagSize' '5'})
 %}
 
@@ -401,7 +401,7 @@ function brushedUnits=fanplot(out,varargin)
     [out]=FSRfan(y,X,'la',la);
     namey=loyalty.Properties.VariableNames{4};
     nameX=loyalty.Properties.VariableNames(1:3);
-    fanplot(out,'databrush',{'selectionmode' 'Brush' 'FlagSize' '5'},'nameX',nameX,'namey',namey)
+    fanplotFS(out,'databrush',{'selectionmode' 'Brush' 'FlagSize' '5'},'nameX',nameX,'namey',namey)
 %}
 
 %{
@@ -415,7 +415,7 @@ function brushedUnits=fanplot(out,varargin)
     % Units 24 27 and 23 enter tha last three steps in the search with la=0.
     % Option highlight enables us to understand when these 3 units join the
     % subset for the other values of lambda
-    fanplot(out,'highlight',[24 27 23]);
+    fanplotFS(out,'highlight',[24 27 23]);
 %}
 
 %{
@@ -426,7 +426,7 @@ function brushedUnits=fanplot(out,varargin)
     [out]=FSRfan(y,X,'la', [-1 0 1]);
     % In the code below, option highlight enables us to understand when units
     % [21 18 33 77] join the subset for the difference values of lambda
-    fanplot(out,'highlight',[ 21 18 33 77]);
+    fanplotFS(out,'highlight',[ 21 18 33 77]);
 %}
 
 %{
@@ -453,7 +453,7 @@ function brushedUnits=fanplot(out,varargin)
     end
     % Highlight in red inside the fanplot the steps of entry of the units
     % declared as outliers for the different trajectories of lambda
-    fanplot(outFSRfan,'highlight',Highl,'ylimy',[-50 20],'xlimx',[30 510]);
+    fanplotFS(outFSRfan,'highlight',Highl,'ylimy',[-50 20],'xlimx',[30 510]);
 %}
 
 %{
@@ -468,7 +468,7 @@ function brushedUnits=fanplot(out,varargin)
     [out]=FSRaddt(y,X,'plots',0);
     % out.la contains the names of the variables which have to be shown
     out.la=nameX;
-    fanplot(out);
+    fanplotFS(out);
 %}
 
 %% Beginning of code
@@ -1477,7 +1477,7 @@ end % close options.databrush
         %                3) the value of the transformation parameter
         %                4) the unit(s) which enter(s) the search
         %
-        % REMARK: this function is called by function fanplot
+        % REMARK: this function is called by function fanplotFS
         %
         % References:
         %
