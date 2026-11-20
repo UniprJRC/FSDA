@@ -931,14 +931,14 @@ disp(array2table(res,'RowNames',compose('p=%d',pall), ...
 % dimensions) and the newsgroup to which it was sent. The newsgroups are
 % are used to see to what extent the groups found are coherent with them.
 % The newsgroup is the forum, not a perfectly pure topic, so that a perfect
-% agreement is not expected. Data: (a) two csv files: embedding_20news.csv
+% agreement is not expected. Data: (a) two csv files: news20_embedding.csv
 % (n rows, 768 columns, no header) and news20_info.csv (columns id,
 % newsgroup, map1, map2, post), exported from R with write.csv; (b) the
 % parquet file of the dataset, downloaded (103 MB, in the temporary folder)
 % and read with parquetread.
 clearvars;close all; rng(1)
 
-embfile  = which('embedding_20news.csv');
+embfile  = which('news20_embedding.csv');
 infofile = which('news20_info.csv');
 if ~isempty(embfile) && ~isempty(infofile)
     E = readmatrix(embfile);
