@@ -28,6 +28,15 @@ function resindexplot(residuals,varargin)
 %                   Data Types - double
 %                   Remark: confidence interval is based on the chi^2 distribution
 %
+%          bands :  user-specified lower and upper reference limits. Numeric
+%                   n-by-2 matrix, where n is the number of residuals. The
+%                   first column contains the lower limits and the second
+%                   column the upper limits. NaN pairs create gaps in the
+%                   plotted limits. If bands is nonempty, these limits are
+%                   plotted and conflev is ignored.
+%                   Example -'bands',[lower upper]
+%                   Data Types - single|double
+%
 %    databrush  :   interactive mouse brushing. Empty value, scalar or structure.
 %                   If databrush is an empty value (default), no brushing
 %                   is done. The activation of this option (databrush is a scalar or a cell)
@@ -320,6 +329,16 @@ function resindexplot(residuals,varargin)
 %}
 
 %{
+    % Plot residuals with user-specified, time-varying reference limits.
+    n=100;
+    x=(1:n)';
+    residuals=randn(n,1);
+    width=1.5+0.5*abs(x-n/2)/(n/2);
+    bands=[-width width];
+    resindexplot(residuals,'x',x,'bands',bands)
+%}
+
+%{
     % Second example in which numlab is passed as structure.
     % In this case we control both the number of units to label and
     % also the FontSize of the associated labels.
@@ -361,7 +380,7 @@ numlabdef={{5}};
 options=struct('h','','x',1:n,'labx','','laby','','numlab',numlabdef,'conflev',0.975,...
     'title','Index plot of residuals','FontSize',12,'SizeAxesNum',10,...
     'xlimx','','ylimy','','lwdenv',1,'MarkerSize',6,'MarkerFaceColor','w',...
-    'databrush','','tag','pl_resindex','nameX','','namey','');
+    'databrush','','tag','pl_resindex','nameX','','namey','','bands',[]);
 
 [varargin{:}] = convertStringsToChars(varargin{:});
 UserOptions=varargin(1:2:length(varargin));
@@ -388,9 +407,37 @@ end
     options.FontSize, options.SizeAxesNum, options.lwdenv,...
     options.MarkerSize,options.MarkerFaceColor,options.tag);
 
-% conflev
-numconflev = length(conflev);
-conflev = sort(conflev,'descend');
+bands=options.bands;
+useSuppliedBands=~isempty(bands);
+if useSuppliedBands
+    if ~isnumeric(bands) || ~isreal(bands) || ~ismatrix(bands) || ...
+            size(bands,1)~=n || size(bands,2)~=2
+        error('FSDA:resindexplot:WrongBands', ...
+            'bands must be a real numeric n-by-2 matrix, with one row per residual.')
+    end
+    if any(isinf(bands(:)))
+        error('FSDA:resindexplot:WrongBands', ...
+            'bands may contain finite values or paired NaNs, but not Inf.')
+    end
+    finiteBandRows=all(isfinite(bands),2);
+    missingBandRows=all(isnan(bands),2);
+    if any(~(finiteBandRows|missingBandRows))
+        error('FSDA:resindexplot:WrongBands', ...
+            'Each row of bands must contain two finite limits or two NaNs.')
+    end
+    if any(bands(finiteBandRows,1)>bands(finiteBandRows,2))
+        error('FSDA:resindexplot:WrongBands', ...
+            'The lower limit in bands must not exceed the upper limit.')
+    end
+    % A supplied envelope replaces the chi-square limits, so conflev is
+    % intentionally not used in this case.
+    numconflev=1;
+    legendstring2={'Pre-specified band'};
+else
+    % conflev
+    numconflev = length(conflev);
+    conflev = sort(conflev,'descend');
+end
 
 numlabFontSizedef=10;
 if isstruct(numlab)
@@ -442,41 +489,53 @@ text(x(ind),residuals(ind),int2str(ind),'VerticalAlignment','Baseline', 'FontSiz
 % dx=(max(x)-min(x))/80; dy=(max(residuals)-min(residuals))/80;
 % Displacement: baseline does already well the job of displacing the text.
 
-% set the colors for the confidence bands
-if verLessThanFS([23 2])
-        ColorOrd=[1 0 0 ; 0 1 1 ; 1 0 1; 1 1 0; 0 0 0; 0 1 0; 0 0 1];
+if useSuppliedBands
+    % Use one paired, user-supplied envelope. Keep the two boundary lines
+    % under the same display name so the clickable legend treats them as one.
+    ColorOrd2=get(afig,'ColorOrder');
+    hline=[line(x,bands(:,1),'LineWidth',lwdenv,'LineStyle','--', ...
+        'Color',[0 0 0],'Tag','conflevline'); ...
+        line(x,bands(:,2),'LineWidth',lwdenv,'LineStyle','--', ...
+        'Color',[0 0 0],'Tag','conflevline')];
+    set(hline,'DisplayName',legendstring2{1});
+    clickableMultiLegend(hline(1),legendstring2);
 else
-    if numconflev==1
-        ColorOrd=[1 0 0];
-    elseif numconflev==2
-        ColorOrd=[0 1 1; 1 0 0];
+    % set the colors for the confidence bands
+    if verLessThanFS([23 2])
+        ColorOrd=[1 0 0 ; 0 1 1 ; 1 0 1; 1 1 0; 0 0 0; 0 1 0; 0 0 1];
     else
-        ColorOrd=[1 0 1; 1 0 0 ; 0 1 1 ;  1 1 0; 0 0 0; 0 1 0; 0 0 1];
+        if numconflev==1
+            ColorOrd=[1 0 0];
+        elseif numconflev==2
+            ColorOrd=[0 1 1; 1 0 0];
+        else
+            ColorOrd=[1 0 1; 1 0 0 ; 0 1 1 ;  1 1 0; 0 0 0; 0 1 0; 0 0 1];
+        end
     end
+
+    ColorOrd1=ColorOrd(1:numconflev,:);
+    ColorOrd2=repmat(ColorOrd1,2,1);
+    set(afig,'ColorOrder',ColorOrd2);
+
+    % set the string legend for the confidence bands
+    legendstring = cell(numconflev,1);
+    legendstring(:) = cellstr('% band');
+    legendstring2 = strcat(num2str(((conflev)*100)'),legendstring);
+
+    % set the confidence bands values
+    rangeaxis=axis;
+    quant = sqrt(chi2inv(conflev,1));
+    V=repmat([rangeaxis(1);rangeaxis(2)],1,2*numconflev);
+    QUANT=[[quant;quant],[ -quant;-quant]];
+
+    % plot the confidence bands
+    hline = line(V, QUANT,'LineWidth',lwdenv,'Tag','conflevline');
+    set(hline(1:numconflev),{'Displayname'},legendstring2);
+    set(hline(numconflev+1 : numconflev*2),{'Displayname'},legendstring2);
+
+    % make the legend for the confidence bands clickable
+    clickableMultiLegend(hline(1:numconflev),legendstring2);
 end
-
-ColorOrd1=ColorOrd(1:numconflev,:);
-ColorOrd2=repmat(ColorOrd1,2,1);
-set(afig,'ColorOrder',ColorOrd2);
-
-% set the string legend for the confidence bands
-legendstring = cell(numconflev,1);
-legendstring(:) = cellstr('% band');
-legendstring2 = strcat(num2str(((conflev)*100)'),legendstring);
-
-% set the confidence bands values
-rangeaxis=axis;
-quant = sqrt(chi2inv(conflev,1));
-V=repmat([rangeaxis(1);rangeaxis(2)],1,2*numconflev);
-QUANT=[[quant;quant],[ -quant;-quant]];
-
-% plot the confidence bands
-hline = line(V, QUANT,'LineWidth',lwdenv,'Tag','conflevline');
-set(hline(1:numconflev),{'Displayname'},legendstring2);
-set(hline(numconflev+1 : numconflev*2),{'Displayname'},legendstring2);
-
-% make the legend for the confidence bands clickable
-clickableMultiLegend(hline(1:numconflev),legendstring2);
 
 axis(axis);
 % Remark: the previous line is used to fix the y-axis, otherwise it may happen
