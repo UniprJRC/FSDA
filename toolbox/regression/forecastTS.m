@@ -124,6 +124,17 @@ function [outFORE] = forecastTS(outEST,varargin)
 %                       If this field is an empty double (default) the
 %                       simulated time series will not contain a seasonal
 %                       component.
+%               model.seasonalType and model.seasonalTimeOrder are the
+%                       legacy seasonal aliases. model.seasonality is the
+%                       nested seasonal structure also used by LTSts; when
+%                       nonempty, its supplied fields take precedence over
+%                       the aliases. The specification is resolved by
+%                       aux.resolveLTStsSeasonality. Dummy polynomial and
+%                       penalized profiles use the same seasonal contrasts
+%                       and basis as LTSts. For penalized evolution, future
+%                       annual profiles continue in the null space of the
+%                       difference penalty: order 1 holds the last profile,
+%                       and order 2 extrapolates linearly from the last two.
 %               model.X  = explanatory variables. Matrix of size
 %                       (length(y)+nfore)-by-nexpl.
 %                       If model.X is a matrix of size (length(y)+nfore)-by-nexpl, it
@@ -609,6 +620,48 @@ function [outFORE] = forecastTS(outEST,varargin)
     plot(1:length(yall),yall)
 %}
 
+%{
+    %% Forecast with penalized seasonal profiles and display the values.
+    % The fitted seasonal profile is allowed to evolve smoothly from year to
+    % year. The table displays the 12 forecasts and their confidence limits.
+    rng(1)
+    T=120;
+    s=12;
+    nYears=T/s;
+    modelSIM=struct;
+    modelSIM.trend=1;
+    modelSIM.trendb=[5 0.2];
+    modelSIM.s=s;
+    modelSIM.seasonal=1;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    modelSIM.seasonalb=[8+linspace(-2,2,nYears)' ...
+        -4+linspace(1,-1,nYears)'];
+    modelSIM.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    modelFIT=struct;
+    modelFIT.trend=1;
+    modelFIT.s=s;
+    modelFIT.seasonal=1;
+    modelFIT.seasonality=modelSIM.seasonality;
+    modelFIT.lshift=0;
+    modelFIT.X=[];
+    outEST=LTSts(outSIM.y,'model',modelFIT,'nsamp',200, ...
+        'plots',0,'msg',0);
+
+    nfore=12;
+    outFORE=forecastTS(outEST,'model',modelFIT,'nfore',nfore, ...
+        'plots',1);
+    forecastRows=(length(outSIM.y)+1):length(outFORE.signal);
+    forecastValues=outFORE.signal(forecastRows);
+    forecastLimits=outFORE.confband(forecastRows,:);
+    forecastTable=table((1:nfore)',forecastValues, ...
+        forecastLimits(:,1),forecastLimits(:,2), ...
+        'VariableNames',{'Horizon','Forecast','LowerLimit','UpperLimit'});
+    disp(forecastTable)
+%}
+
 %% Beginning of code
 
 if nargin<1
@@ -620,6 +673,9 @@ modeldef          = struct;
 modeldef.trend    = 1;
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = [];
+modeldef.seasonalType = 'harmonic';
+modeldef.seasonalTimeOrder = 1;
+modeldef.seasonality = [];     % nested seasonal specification
 modeldef.X        = [];       % no explanatory variables
 modeldef.lshift   = [];       % no level shift
 modeldef.ARp      = 0;        % no autoregressive component
@@ -688,11 +744,30 @@ if ~isequal(options.model,modeldef)
 end
 
 model = modeldef;
+modelForSeasonality=model;
+if ~isempty(model.seasonality) && ...
+        ~isfield(options.model,'seasonal') && ...
+        isstruct(model.seasonality) && isscalar(model.seasonality) && ...
+        ~isfield(model.seasonality,'harmonics')
+    % LTSts defaults the harmonic count to one when the nested form omits it.
+    modelForSeasonality.seasonal=1;
+end
+seasonalitySpec=aux.resolveLTStsSeasonality(modelForSeasonality);
+if ~isfield(options.model,'seasonal') && ...
+        isempty(model.seasonal) && ~seasonalitySpec.isModern && ...
+        seasonalitySpec.isDummy
+    % A dummy seasonal alias inherits LTSts' default seasonal indicator.
+    modelForSeasonality.seasonal=1;
+    seasonalitySpec=aux.resolveLTStsSeasonality(modelForSeasonality);
+end
+model.seasonal=seasonalitySpec.legacyCode;
+model.seasonalType=seasonalitySpec.type;
+model.seasonalTimeOrder=seasonalitySpec.timeOrder;
 
 % Get model parameters
 trend    = model.trend;       % get kind of trend
 s        = model.s;           % get periodicity of time series
-seasonal = model.seasonal;    % get number of harmonics
+seasonal = seasonalitySpec.legacyCode; % resolved legacy harmonic code
 
 if isfield(outEST,'posLS')
     lshift   = outEST.posLS;
@@ -703,6 +778,7 @@ end
 y=outEST.y;
 n=length(y);
 T = n+nfore;
+nYearsHist=ceil(n/s);
 
 % seq is the vector which will contain linear time trend
 seq   = (1:T)';
@@ -717,8 +793,112 @@ Xtrend = Seq(:,1:trend+1);
 
 ntrend = size(Xtrend,2);
 
-% seasonal component
-if seasonal >0
+% Seasonal component
+seasonalPenaltyActive=seasonalitySpec.enabled && ...
+    strcmp(seasonalitySpec.evolution,'penalized');
+if (seasonalPenaltyActive || ...
+        (seasonalitySpec.isDummy && seasonalitySpec.enabled)) && ...
+        ~(isnumeric(s) && isscalar(s) && isfinite(s) && ...
+        s>=2 && s==fix(s))
+    if seasonalPenaltyActive
+        error('FSDA:forecastTS:WrongInput', ...
+            'Penalized seasonality requires an integer seasonal period s >= 2.')
+    else
+        error('FSDA:forecastTS:WrongInput', ...
+            'Dummy seasonality requires an integer seasonal period s >= 2.')
+    end
+end
+seasonalProfileBasis=[];
+seasonalBasisDimension=0;
+if seasonalPenaltyActive
+    if nYearsHist<=seasonalitySpec.differenceOrder
+        error('FSDA:forecastTS:WrongInput', ...
+            'The series must contain more years than the seasonal differenceOrder.')
+    end
+    if seasonalitySpec.isDummy
+        ncontrast=s-1;
+        seasonalProfileBasis=[eye(ncontrast); zeros(1,ncontrast)]- ...
+            (ones(s,1)/s)*ones(1,ncontrast);
+    else
+        if ~(isnumeric(seasonalitySpec.harmonics) && ...
+                isscalar(seasonalitySpec.harmonics) && ...
+                seasonalitySpec.harmonics>=1 && ...
+                seasonalitySpec.harmonics<=floor(s/2))
+            error('FSDA:forecastTS:WrongInput', ...
+                'Harmonic count must be between 1 and floor(s/2).')
+        end
+        seasonalProfileBasis=zeros(s,2*seasonalitySpec.harmonics);
+        phase=(1:s)';
+        for j=1:seasonalitySpec.harmonics
+            seasonalProfileBasis(:,2*j-1:2*j)= ...
+                [cos(j*2*pi*phase/s) sin(j*2*pi*phase/s)];
+        end
+        if mod(s,2)==0 && seasonalitySpec.harmonics==s/2
+            seasonalProfileBasis=seasonalProfileBasis(:,1:end-1);
+        end
+    end
+    seasonalBasisDimension=size(seasonalProfileBasis,2);
+    seasonIndex=mod(seq-1,s)+1;
+    yearIndex=floor((seq-1)/s);
+    Xseaso=sparse(T,nYearsHist*seasonalBasisDimension);
+    for iy=0:nYearsHist-1
+        rows=find(yearIndex==iy);
+        cols=iy*seasonalBasisDimension+(1:seasonalBasisDimension);
+        Xseaso(rows,cols)=seasonalProfileBasis(seasonIndex(rows),:);
+    end
+    futureYears=unique(yearIndex(yearIndex>=nYearsHist));
+    for iy=futureYears(:)'
+        rows=find(yearIndex==iy);
+        seasonalRows=seasonalProfileBasis(seasonIndex(rows),:);
+        h=iy-(nYearsHist-1);
+        lastCols=(nYearsHist-1)*seasonalBasisDimension+ ...
+            (1:seasonalBasisDimension);
+        if seasonalitySpec.differenceOrder==1
+            Xseaso(rows,lastCols)=seasonalRows;
+        else
+            previousCols=(nYearsHist-2)*seasonalBasisDimension+ ...
+                (1:seasonalBasisDimension);
+            Xseaso(rows,lastCols)=(1+h)*seasonalRows;
+            Xseaso(rows,previousCols)=-h*seasonalRows;
+        end
+    end
+    if seasonalitySpec.isDummy
+        seasonal=1;
+    end
+    nseaso=size(Xseaso,2);
+    varampl=0;
+elseif seasonalitySpec.isDummy && seasonalitySpec.enabled
+    if ~(isnumeric(seasonal) && isscalar(seasonal) && ...
+            isfinite(seasonal) && ismember(seasonal,[0 1]))
+        error('FSDA:forecastTS:WrongInput', ...
+            'For dummy seasonality, seasonal must be 0 or 1.')
+    end
+    if seasonal>0
+        seasonal=1;
+        ncontrast=s-1;
+        seasonIndex=mod(seq-1,s)+1;
+        seasonIndicators=sparse(seq,seasonIndex,1,T,s);
+        seasonContrast=[eye(ncontrast); zeros(1,ncontrast)]- ...
+            (ones(s,1)/s)*ones(1,ncontrast);
+        XseasonContrast=seasonIndicators*seasonContrast;
+        yearIndex=floor((seq-1)/s);
+        yearScale=max(nYearsHist-1,1);
+        yearCoordinate=(yearIndex-(nYearsHist-1)/2)/yearScale;
+        seasonalTimeOrder=seasonalitySpec.timeOrder;
+        Xseaso=zeros(T,ncontrast*(seasonalTimeOrder+1));
+        for ig=0:seasonalTimeOrder
+            cols=ig*ncontrast+(1:ncontrast);
+            Xseaso(:,cols)=bsxfun(@times,XseasonContrast, ...
+                yearCoordinate.^ig);
+        end
+        nseaso=size(Xseaso,2);
+        varampl=0;
+    else
+        Xseaso=[];
+        nseaso=0;
+        varampl=0;
+    end
+elseif seasonal >0
     sstring=num2str(seasonal);
     if seasonal>100
         varampl=str2double(sstring(1));
@@ -861,7 +1041,7 @@ end
 % underlying components for the first 4 years. In this case n-mod(n,s)=48
 Tround=n-mod(n,s);
 
-if ~isempty(yhatseaso) && yhatseaso(1)~=0
+if Tround>0 && ~isempty(yhatseaso) && yhatseaso(1)~=0
     yhatseasoMEAN=mean(yhatseaso(1:Tround));
     yhatseaso=yhatseaso-yhatseasoMEAN;
     yhatseasoFORE=yhatseaso(n+1:end);
@@ -870,7 +1050,7 @@ else
     yhatseasoFORE=0;
 end
 
-if ~isempty(yhatXAR) && yhatXAR(1)~=0
+if Tround>0 && ~isempty(yhatXAR) && yhatXAR(1)~=0
     yhatXARMEAN=mean(yhatXAR(1:Tround));
     yhatXAR=yhatXAR-yhatXARMEAN;
     ARpresent=true;
@@ -879,7 +1059,7 @@ else
     ARpresent=false;
 end
 
-if ~isempty(yhatXexpl) && yhatXexpl(1)~=0
+if Tround>0 && ~isempty(yhatXexpl) && yhatXexpl(1)~=0
     yhatXexplMEAN=mean(yhatXexpl(1:Tround));
     yhatXexpl=yhatXexpl-yhatXexplMEAN;
     yhatXexplFORE=yhatXexpl(n+1:end);
@@ -888,7 +1068,7 @@ else
     yhatXexplFORE=0;
 end
 
-if ~isempty(yhatlshift) && yhatlshift(1)~=0
+if Tround>0 && ~isempty(yhatlshift) && yhatlshift(1)~=0
     yhatlshiftMEAN=mean(yhatlshift(1:Tround));
     yhatlshift=yhatlshift-yhatlshiftMEAN;
     yhatlshiftFORE=yhatlshift(n+1:end);
@@ -924,9 +1104,70 @@ end
 confband=NaN(length(yhat),2);
 if ~isempty(conflev)
     invXX=outEST.invXX;
-    quant=tinv(1-(1-conflev)/2,n-length(betaout));
+    covarianceAvailable=isequal(size(invXX),[size(J,2) size(J,2)]);
+    reconstructPenalizedVariance=seasonalPenaltyActive && ...
+        ~covarianceAvailable;
+    forecastVariance=[];
+
+    if reconstructPenalizedVariance
+        % LTSts does not return a coefficient covariance matrix for penalized
+        % seasonal profiles. Construct the conditional sandwich covariance
+        % from the final reweighted inliers and the same seasonal penalty.
+        % This conditions on the selected inlier set and lambda; it does not
+        % account for penalty bias or model-selection uncertainty.
+        if ~isfield(outEST,'weights') || numel(outEST.weights)~=n
+            error('FSDA:forecastTS:MissingPenalizedWeights', ...
+                ['Forecast intervals for penalized seasonality require ' ...
+                'the final LTSts reweighting weights.'])
+        end
+        fitWeights=outEST.weights(:);
+        fitUnits=find(isfinite(y(:)) & fitWeights>0);
+        if isempty(fitUnits)
+            error('FSDA:forecastTS:EmptyPenalizedFit', ...
+                'No finite inliers are available to compute forecast intervals.')
+        end
+
+        Jfit=J(fitUnits,:);
+        dataCrossProduct=Jfit'*Jfit;
+        Dseason=diff(speye(nYearsHist), ...
+            seasonalitySpec.differenceOrder,1);
+        seasonalPenalty=seasonalitySpec.lambda* ...
+            kron(Dseason'*Dseason, ...
+            sparse(seasonalProfileBasis'*seasonalProfileBasis));
+        penaltyMatrix=sparse(size(J,2),size(J,2));
+        seasonalCols=ntrend+(1:nseaso);
+        penaltyMatrix(seasonalCols,seasonalCols)=seasonalPenalty;
+        normalMatrix=dataCrossProduct+penaltyMatrix;
+        normalMatrix=(normalMatrix+normalMatrix')/2;
+
+        effectiveDF=trace(normalMatrix\dataCrossProduct);
+        forecastDfe=length(fitUnits)-effectiveDF;
+        futureJ=J(n+1:n+nfore,:);
+        inverseTimesFutureJ=normalMatrix\futureJ';
+        fittedInlierPerturbations=Jfit*inverseTimesFutureJ;
+        forecastVariance=sum(fittedInlierPerturbations.^2,1)';
+    elseif isfield(outEST,'dfe') && ~isempty(outEST.dfe)
+        forecastDfe=outEST.dfe;
+    else
+        forecastDfe=n-length(betaout);
+    end
+
+    if ~seasonalPenaltyActive && ~covarianceAvailable
+        error('FSDA:forecastTS:InvalidCovariance', ...
+            'The covariance matrix in outEST.invXX has an incompatible size.')
+    end
+    if ~(isscalar(forecastDfe) && isfinite(forecastDfe) && forecastDfe>0)
+        error('FSDA:forecastTS:InvalidDegreesOfFreedom', ...
+            'The residual degrees of freedom for forecast intervals must be positive.')
+    end
+
+    quant=tinv(1-(1-conflev)/2,forecastDfe);
     for i=n+1:n+nfore
-        se=quant*outEST.scale*sqrt(J(i,:)*invXX*(J(i,:)'));
+        if reconstructPenalizedVariance
+            se=quant*outEST.scale*sqrt(max(forecastVariance(i-n),0));
+        else
+            se=quant*outEST.scale*sqrt(J(i,:)*invXX*(J(i,:)'));
+        end
         confband(i,1)=yhat(i)-se;
         confband(i,2)=yhat(i)+se;
     end
@@ -940,6 +1181,37 @@ outFORE.X=yhatX;
 outFORE.lshift=yhatlshift;
 outFORE.XAR=yhatXAR;
 outFORE.Xexpl=yhatXexpl;
+if strcmp(seasonalitySpec.type,'none')
+    seasonalEvolutionOutput='none';
+else
+    seasonalEvolutionOutput=seasonalitySpec.evolution;
+end
+if seasonalPenaltyActive
+    seasonalDegreeOutput=[];
+    seasonalLambdaOutput=seasonalitySpec.lambda;
+    seasonalDifferenceOrderOutput=seasonalitySpec.differenceOrder;
+else
+    if seasonalitySpec.isDummy
+        seasonalDegreeOutput=seasonalitySpec.timeOrder;
+    elseif nseaso>0
+        seasonalDegreeOutput=seasonalitySpec.degree;
+    else
+        seasonalDegreeOutput=0;
+    end
+    seasonalLambdaOutput=[];
+    seasonalDifferenceOrderOutput=[];
+end
+if seasonalitySpec.isDummy || nseaso==0
+    seasonalHarmonicsOutput=[];
+else
+    seasonalHarmonicsOutput=seasonalitySpec.harmonics;
+end
+outFORE.seasonality=struct('type',seasonalitySpec.type, ...
+    'evolution',seasonalEvolutionOutput, ...
+    'harmonics',seasonalHarmonicsOutput, ...
+    'degree',seasonalDegreeOutput, ...
+    'lambda',seasonalLambdaOutput, ...
+    'differenceOrder',seasonalDifferenceOrderOutput);
 
 outFORE.confband=confband;
 
@@ -985,7 +1257,25 @@ if dispresults
     b_varampl={'b_varampl'; 'b_varamp2'; 'b_varamp3'};
     b_lshift={'b_lshift'; 't_lshift'};
 
-    if seasonal>0
+    if seasonalPenaltyActive
+        seasonalLabels=cell(nseaso,1);
+        for iy=1:nYearsHist
+            for ib=1:seasonalBasisDimension
+                ilab=(iy-1)*seasonalBasisDimension+ib;
+                seasonalLabels{ilab}=sprintf('b_seas_y%d_c%d',iy,ib);
+            end
+        end
+        lab=[b_trend(1:trend+1); seasonalLabels];
+    elseif seasonalitySpec.isDummy && seasonal>0
+        seasonalLabels=cell(nseaso,1);
+        for ig=0:seasonalitySpec.timeOrder
+            for ic=1:s-1
+                ilab=ig*(s-1)+ic;
+                seasonalLabels{ilab}=sprintf('b_seas_c%d_g%d',ic,ig);
+            end
+        end
+        lab=[b_trend(1:trend+1); seasonalLabels];
+    elseif seasonal>0
         if 2*seasonal==s
             lab=[b_trend(1:trend+1); b_seaso];
         else
@@ -1143,15 +1433,9 @@ end
         yhattrend=Xtrend(bsb,:)*beta0(1:trend+1);
         npar=trend+1;
 
-        if seasonal >0
-            if seasonal<s/2
-                yhatseaso=Xseaso(bsb,:)*beta0(npar+1:npar+seasonal*2);
-                npar=npar+seasonal*2;
-            else
-                yhatseaso=Xseaso(bsb,:)*beta0(npar+1:npar+seasonal*2-1);
-                npar=npar+seasonal*2-1;
-            end
-
+        if nseaso>0
+            yhatseaso=Xseaso(bsb,:)*beta0(npar+1:npar+nseaso);
+            npar=npar+nseaso;
             if varampl>0
                 Xtre=1+Seq(bsb,2:varampl+1)*beta0((npar+1+nexpl):(npar+varampl+nexpl));
                 yhatseaso=Xtre.*yhatseaso;

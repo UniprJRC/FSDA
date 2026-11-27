@@ -1,38 +1,272 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no" ?><mscript xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd"><version>26.1</version><release>2026a</release><date>2026-11-15</date><cell style="overview"><count>1</count><cellOutputTarget>1</cellOutputTarget></cell><cell><count>2</count><steptitle>Ex1</steptitle><mcode>rng(1)
-n = 300;
-Y1 = Kentrnd(n, 200, 80, [1 0 0], [0 0 1]);
-Y2 = Kentrnd(n,  10,  3, [0 1 0], [0 0 1]);
-[~,~,~,k1,b1,r1,dq1] = KentMstep(Y1, ones(n,1));
-[~,~,~,k2,b2,r2,dq2] = KentMstep(Y2, ones(n,1));
-kappa = [k1; k2]; beta = [b1; b2];
-[ko, bo] = restrKent(kappa, beta, [r1; r2], [dq1; dq2], [n; n], 5);
-disp(array2table([kappa ko beta bo beta./kappa bo./ko], 'VariableNames', ...
-{'kappa','kappaRestr','beta','betaRestr','shape','shapeRestr'}))
-fprintf('Ratio between restricted kappas: %.4f\n', max(ko)/min(ko));</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
-n = 300;
-Y1 = Kentrnd(n, 200, 80, [1 0 0], [0 0 1]);
-Y2 = Kentrnd(n,  10,  3, [0 1 0], [0 0 1]);
-[~,~,~,k1,b1,r1,dq1] = KentMstep(Y1, ones(n,1));
-[~,~,~,k2,b2,r2,dq2] = KentMstep(Y2, ones(n,1));
-kappa = [k1; k2]; beta = [b1; b2];
-[ko, bo] = restrKent(kappa, beta, [r1; r2], [dq1; dq2], [n; n], 5);
-disp(array2table([kappa ko beta bo beta./kappa bo./ko], <mwsh:strings xml:space="preserve">'VariableNames'</mwsh:strings>, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
-{<mwsh:strings xml:space="preserve">'kappa'</mwsh:strings>,<mwsh:strings xml:space="preserve">'kappaRestr'</mwsh:strings>,<mwsh:strings xml:space="preserve">'beta'</mwsh:strings>,<mwsh:strings xml:space="preserve">'betaRestr'</mwsh:strings>,<mwsh:strings xml:space="preserve">'shape'</mwsh:strings>,<mwsh:strings xml:space="preserve">'shapeRestr'</mwsh:strings>}))
-fprintf(<mwsh:strings xml:space="preserve">'Ratio between restricted kappas: %.4f\n'</mwsh:strings>, max(ko)/min(ko));</mwsh:code></mcode-xmlized><mcode-count>1</mcode-count><cellOutputTarget>2</cellOutputTarget><mcodeoutput class="codeoutput">    kappa     kappaRestr     beta     betaRestr     shape     shapeRestr
-    ______    __________    ______    _________    _______    __________
-
-    179.71      76.627      70.256     29.957      0.39094     0.39094  
-    9.6444      15.325      3.0328     4.8193      0.31447     0.31447  
-
-Ratio between restricted kappas: 5.0000
-</mcodeoutput></cell><originalCode>&#xD;%% Ex1&#xD;rng(1)&#xD;
-n = 300;&#xD;
-Y1 = Kentrnd(n, 200, 80, [1 0 0], [0 0 1]);&#xD;
-Y2 = Kentrnd(n,  10,  3, [0 1 0], [0 0 1]);&#xD;
-[~,~,~,k1,b1,r1,dq1] = KentMstep(Y1, ones(n,1));&#xD;
-[~,~,~,k2,b2,r2,dq2] = KentMstep(Y2, ones(n,1));&#xD;
-kappa = [k1; k2]; beta = [b1; b2];&#xD;
-[ko, bo] = restrKent(kappa, beta, [r1; r2], [dq1; dq2], [n; n], 5);&#xD;
-disp(array2table([kappa ko beta bo beta./kappa bo./ko], 'VariableNames', ...&#xD;
-{'kappa','kappaRestr','beta','betaRestr','shape','shapeRestr'}))&#xD;
-fprintf('Ratio between restricted kappas: %.4f\n', max(ko)/min(ko));</originalCode></mscript>
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?><mscript xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd"><version>26.2</version><release>2026b</release><date>2026-11-27</date><cell style="overview"><count>1</count><cellOutputTarget>1</cellOutputTarget></cell><cell><count>2</count><steptitle>Ex1</steptitle><mcode>out=simulateTS(100,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">out=simulateTS(100,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>1</mcode-count><cellOutputTarget>2</cellOutputTarget><mcodeoutput class="codeoutput">None of the inputs for simulating residuals has been specified. The default value signal2noiseratio=1 will be considered.
+</mcodeoutput><img src="images\simulateTS_01.png"/></cell><cell><count>3</count><steptitle>ExExtra1</steptitle><mcode>rng('default')
+rng(1)
+model=struct;
+model.trend=[];
+model.trendb=[];
+model.seasonal=103;
+model.seasonalb=40*[0.1 -0.5 0.2 -0.3 0.3 -0.1 0.222];
+model.signal2noiseratio=20;
+T=100;
+out=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(<mwsh:strings xml:space="preserve">'default'</mwsh:strings>)
+rng(1)
+model=struct;
+model.trend=[];
+model.trendb=[];
+model.seasonal=103;
+model.seasonalb=40*[0.1 -0.5 0.2 -0.3 0.3 -0.1 0.222];
+model.signal2noiseratio=20;
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>2</mcode-count><cellOutputTarget>3</cellOutputTarget><img src="images\simulateTS_02.png"/></cell><cell><count>4</count><steptitle>ExExtra2</steptitle><mcode>rng(1)
+model=struct;
+model.trend=[];
+model.trendb=[];
+model.seasonal=201;
+model.seasonalb=40*[0.1 -0.5 10.222 -10];
+model.signal2noiseratio=20;
+T=100;
+out=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+model=struct;
+model.trend=[];
+model.trendb=[];
+model.seasonal=201;
+model.seasonalb=40*[0.1 -0.5 10.222 -10];
+model.signal2noiseratio=20;
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>3</mcode-count><cellOutputTarget>4</cellOutputTarget><img src="images\simulateTS_03.png"/></cell><cell><count>5</count><steptitle>ExExtra3</steptitle><mcode>rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=2;
+model.seasonalb=100*[2 4 0.1 8];
+model.signal2noiseratio=20;
+model.lshift=30;
+model.lshiftb=5000;
+T=100;
+out=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=2;
+model.seasonalb=100*[2 4 0.1 8];
+model.signal2noiseratio=20;
+model.lshift=30;
+model.lshiftb=5000;
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>4</mcode-count><cellOutputTarget>5</cellOutputTarget><img src="images\simulateTS_04.png"/></cell><cell><count>6</count><steptitle>ExExtra4</steptitle><mcode>rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=20;
+model.lshift=30;
+model.lshiftb=-10000;
+T=100;
+out=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=20;
+model.lshift=30;
+model.lshiftb=-10000;
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>5</mcode-count><cellOutputTarget>6</cellOutputTarget><img src="images\simulateTS_05.png"/></cell><cell><count>7</count><steptitle>ExExtra5</steptitle><mcode>rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=10;
+model.lshift=30;
+model.lshiftb=-40000;
+model.X=2;
+model.Xb=[10000 20000];
+T=100;
+out=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=10;
+model.lshift=30;
+model.lshiftb=-40000;
+model.X=2;
+model.Xb=[10000 20000];
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>6</mcode-count><cellOutputTarget>7</cellOutputTarget><img src="images\simulateTS_06.png"/></cell><cell><count>8</count><steptitle>ExExtra7</steptitle><mcode>StartDate=[2016 2];
+% The x axis of the plots contains the dates using format mmm-yy.
+rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=10;
+model.lshift=30;
+model.lshiftb=-40000;
+model.X=2;
+model.Xb=[10000 20000];
+T=100;
+out=simulateTS(T,'model',model,'plots',1,'StartDate',StartDate);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">StartDate=[2016 2];
+<mwsh:comments xml:space="preserve">% The x axis of the plots contains the dates using format mmm-yy.</mwsh:comments>
+rng(1)
+model=struct;
+model.trend=2;
+model.trendb=[5,10,-3];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=10;
+model.lshift=30;
+model.lshiftb=-40000;
+model.X=2;
+model.Xb=[10000 20000];
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1,<mwsh:strings xml:space="preserve">'StartDate'</mwsh:strings>,StartDate);</mwsh:code></mcode-xmlized><mcode-count>7</mcode-count><cellOutputTarget>8</cellOutputTarget><img src="images\simulateTS_07.png"/></cell><cell><count>9</count><steptitle>ExExtra11</steptitle><mcode>rng(1)
+T=120;
+s=12;
+model=struct;
+model.trend=1;
+model.trendb=[2 0.15];
+model.s=s;
+model.seasonal=1;
+model.seasonality=struct('type','dummy', ...
+'evolution','polynomial','degree',1);
+monthlyContrast=[8 -3 5 -7 2 4 -4 6 -5 3 -2];
+model.seasonalb=[monthlyContrast 0.8*monthlyContrast];
+model.signal2noiseratio=20;
+outSIM=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+T=120;
+s=12;
+model=struct;
+model.trend=1;
+model.trendb=[2 0.15];
+model.s=s;
+model.seasonal=1;
+model.seasonality=struct(<mwsh:strings xml:space="preserve">'type'</mwsh:strings>,<mwsh:strings xml:space="preserve">'dummy'</mwsh:strings>, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'evolution'</mwsh:strings>,<mwsh:strings xml:space="preserve">'polynomial'</mwsh:strings>,<mwsh:strings xml:space="preserve">'degree'</mwsh:strings>,1);
+monthlyContrast=[8 -3 5 -7 2 4 -4 6 -5 3 -2];
+model.seasonalb=[monthlyContrast 0.8*monthlyContrast];
+model.signal2noiseratio=20;
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>8</mcode-count><cellOutputTarget>9</cellOutputTarget><img src="images\simulateTS_08.png"/></cell><cell><count>10</count><steptitle>ExExtra12</steptitle><mcode>rng(1)
+T=120;
+s=12;
+nYears=T/s;
+model=struct;
+model.trend=1;
+model.trendb=[5 0.2];
+model.s=s;
+model.seasonal=1;
+model.seasonality=struct('type','harmonic','harmonics',1, ...
+'evolution','penalized','lambda',10,'differenceOrder',2);
+model.seasonalb=[8+linspace(-2,2,nYears)' ...
+-4+linspace(1,-1,nYears)'];
+model.signal2noiseratio=20;
+outSIM=simulateTS(T,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+T=120;
+s=12;
+nYears=T/s;
+model=struct;
+model.trend=1;
+model.trendb=[5 0.2];
+model.s=s;
+model.seasonal=1;
+model.seasonality=struct(<mwsh:strings xml:space="preserve">'type'</mwsh:strings>,<mwsh:strings xml:space="preserve">'harmonic'</mwsh:strings>,<mwsh:strings xml:space="preserve">'harmonics'</mwsh:strings>,1, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'evolution'</mwsh:strings>,<mwsh:strings xml:space="preserve">'penalized'</mwsh:strings>,<mwsh:strings xml:space="preserve">'lambda'</mwsh:strings>,10,<mwsh:strings xml:space="preserve">'differenceOrder'</mwsh:strings>,2);
+model.seasonalb=[8+linspace(-2,2,nYears)' <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+-4+linspace(1,-1,nYears)'];
+model.signal2noiseratio=20;
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>9</mcode-count><cellOutputTarget>10</cellOutputTarget><img src="images\simulateTS_09.png"/></cell><originalCode>&#xD;%% Ex1&#xD;out=simulateTS(100,'plots',1);&#xD;%% ExExtra1&#xD;rng('default')&#xD;
+rng(1)&#xD;
+model=struct;&#xD;
+model.trend=[];&#xD;
+model.trendb=[];&#xD;
+model.seasonal=103;&#xD;
+model.seasonalb=40*[0.1 -0.5 0.2 -0.3 0.3 -0.1 0.222];&#xD;
+model.signal2noiseratio=20;&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1);&#xD;%% ExExtra2&#xD;rng(1)&#xD;
+model=struct;&#xD;
+model.trend=[];&#xD;
+model.trendb=[];&#xD;
+model.seasonal=201;&#xD;
+model.seasonalb=40*[0.1 -0.5 10.222 -10];&#xD;
+model.signal2noiseratio=20;&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1);&#xD;%% ExExtra3&#xD;rng(1)&#xD;
+model=struct;&#xD;
+model.trend=2;&#xD;
+model.trendb=[5,10,-3];&#xD;
+model.seasonal=2;&#xD;
+model.seasonalb=100*[2 4 0.1 8];&#xD;
+model.signal2noiseratio=20;&#xD;
+model.lshift=30;&#xD;
+model.lshiftb=5000;&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1);&#xD;%% ExExtra4&#xD;rng(1)&#xD;
+model=struct;&#xD;
+model.trend=2;&#xD;
+model.trendb=[5,10,-3];&#xD;
+model.seasonal=102;&#xD;
+model.seasonalb=100*[2 4 0.1 8 0.001];&#xD;
+model.signal2noiseratio=20;&#xD;
+model.lshift=30;&#xD;
+model.lshiftb=-10000;&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1);&#xD;%% ExExtra5&#xD;rng(1)&#xD;
+model=struct;&#xD;
+model.trend=2;&#xD;
+model.trendb=[5,10,-3];&#xD;
+model.seasonal=102;&#xD;
+model.seasonalb=100*[2 4 0.1 8 0.001];&#xD;
+model.signal2noiseratio=10;&#xD;
+model.lshift=30;&#xD;
+model.lshiftb=-40000;&#xD;
+model.X=2;&#xD;
+model.Xb=[10000 20000];&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1);&#xD;%% ExExtra7&#xD;StartDate=[2016 2];&#xD;
+% The x axis of the plots contains the dates using format mmm-yy.&#xD;
+rng(1)&#xD;
+model=struct;&#xD;
+model.trend=2;&#xD;
+model.trendb=[5,10,-3];&#xD;
+model.seasonal=102;&#xD;
+model.seasonalb=100*[2 4 0.1 8 0.001];&#xD;
+model.signal2noiseratio=10;&#xD;
+model.lshift=30;&#xD;
+model.lshiftb=-40000;&#xD;
+model.X=2;&#xD;
+model.Xb=[10000 20000];&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1,'StartDate',StartDate);&#xD;%% ExExtra11&#xD;rng(1)&#xD;
+T=120;&#xD;
+s=12;&#xD;
+model=struct;&#xD;
+model.trend=1;&#xD;
+model.trendb=[2 0.15];&#xD;
+model.s=s;&#xD;
+model.seasonal=1;&#xD;
+model.seasonality=struct('type','dummy', ...&#xD;
+'evolution','polynomial','degree',1);&#xD;
+monthlyContrast=[8 -3 5 -7 2 4 -4 6 -5 3 -2];&#xD;
+model.seasonalb=[monthlyContrast 0.8*monthlyContrast];&#xD;
+model.signal2noiseratio=20;&#xD;
+outSIM=simulateTS(T,'model',model,'plots',1);&#xD;%% ExExtra12&#xD;rng(1)&#xD;
+T=120;&#xD;
+s=12;&#xD;
+nYears=T/s;&#xD;
+model=struct;&#xD;
+model.trend=1;&#xD;
+model.trendb=[5 0.2];&#xD;
+model.s=s;&#xD;
+model.seasonal=1;&#xD;
+model.seasonality=struct('type','harmonic','harmonics',1, ...&#xD;
+'evolution','penalized','lambda',10,'differenceOrder',2);&#xD;
+model.seasonalb=[8+linspace(-2,2,nYears)' ...&#xD;
+-4+linspace(1,-1,nYears)'];&#xD;
+model.signal2noiseratio=20;&#xD;
+outSIM=simulateTS(T,'model',model,'plots',1);</originalCode></mscript>
