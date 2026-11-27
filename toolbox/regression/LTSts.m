@@ -403,6 +403,23 @@ function [out, varargout] = LTSts(y,varargin)
 %               Example - 'yxsave',1
 %               Data Types - logical
 %
+%       caseDeletion : Optional diagonal case-deletion diagnostic.
+%               Logical scalar, default false. When true, LTSts returns
+%               out.caseDeletion for the final reweighted inlier set R,
+%               holding R and the final shift position fixed. Its length-T
+%               field change contains, at each eligible inlier i, the
+%               change in the fitted value at time i after deleting i;
+%               entries outside R or with an undefined effect are NaN.
+%               The formula is exact for a conditionally fitted
+%               linear model and first-order when seasonal amplitude
+%               varies. When available, a conditional pointwise reference
+%               band is returned; it does not account for data-driven
+%               selection of R or the shift.
+%               Available for HP and polynomial trends without
+%               autoregressive regressors.
+%               Example - 'caseDeletion',true
+%               Data Types - logical or numeric 0/1
+%
 %       plots : Plot selection. Numeric or logical scalar, character vector,
 %               or scalar structure. The default is 0, i.e. no plot is shown.
 %               Numeric values 0, 1 and 2 retain their existing meanings:
@@ -607,6 +624,20 @@ function [out, varargout] = LTSts(y,varargin)
 %                       objective, objectiveCandidates, objectiveLSH and
 %                       inference. The objective is rss plus the trend and
 %                       seasonal penalties.
+%       out.caseDeletion = diagonal case-deletion diagnostic, present only
+%                       when caseDeletion=true. It contains available,
+%                       method, change, bandAvailable, bandLower, bandUpper,
+%                       reason and bandReason. change is the length-T
+%                       self-deletion effect; the lower and upper vectors
+%                       give the conditional 95% pointwise reference band
+%                       when available. Entries are NaN outside eligible
+%                       inliers or where an effect or limit is undefined.
+%                       The diagnostic conditions on the final reweighted
+%                       inlier set and selected shift; its reference band
+%                       is not adjusted for their selection. The method is
+%                       exact-linear or first-order. The reason field
+%                       explains an unavailable diagnostic, while
+%                       bandReason explains an unavailable band.
 % out.LastHarmonicPval = combined p value for the coefficients of the
 %                        last harmonic. For a polynomial trend this is the
 %                        existing F-test calculation. For an HP trend it is
@@ -1435,6 +1466,28 @@ function [out, varargout] = LTSts(y,varargin)
     title('Penalized dummy seasonality: effect of lambda')
 %}
 
+%{
+    % Linear-trend model with the case-deletion diagnostic.
+    rng('default')
+    T=60;
+    t=(1:T)';
+    y=5+0.3*t+randn(T,1);
+    y(35)=y(35)+12;   % Add an outlier
+
+    model=struct('trend',1,'seasonal',0,'lshift',0);
+    out=LTSts(y,'model',model,'caseDeletion',true);
+
+    % Plot the self-deletion effect for the final reweighted inliers.
+    caseDel=out.caseDeletion;
+    if caseDel.available
+        resindexplot(out.caseDeletion.change,'bands',[out.caseDeletion.bandLower out.caseDeletion.bandUpper])
+        xlabel('Time')
+        ylabel('Change in fitted value after deletion')
+        title('Case-deletion effects for the final inliers')
+    else
+        disp(caseDel.reason)
+    end
+%}
 
 %% Beginning of code
 
@@ -1526,6 +1579,7 @@ if coder.target('MATLAB')
     options=struct('intercept',true,'lts','','nsamp',nsampdef,'h',hdef,...
         'bdp',bdpdef,'plots',0,'model',modeldef,...
         'conflev',0.975,'msg',true,'yxsave',false,...
+        'caseDeletion',false,...
         'SmallSampleCor',2,'nocheck',false,...
         'reftolALS',reftolALSdef,'refstepsALS',refstepsALSdef,...
         'lshiftlocref',lshiftlocrefdef,'nbestindexes',nbestindexesdef,...
@@ -1563,6 +1617,21 @@ end
 % Write in structure 'options' the options chosen by the user
 for i=1:2:length(varargin)
     options.(varargin{i})=varargin{i+1};
+end
+
+caseDeletionRequested=false;
+if coder.target('MATLAB')
+    caseDeletionRequest=options.caseDeletion;
+    if isnumeric(caseDeletionRequest) && isreal(caseDeletionRequest) && ...
+            isscalar(caseDeletionRequest) && ...
+            ismember(caseDeletionRequest,[0 1])
+        caseDeletionRequest=logical(caseDeletionRequest);
+    elseif ~(islogical(caseDeletionRequest) && ...
+            isscalar(caseDeletionRequest))
+        error('FSDA:LTSts:WrongInput', ...
+            'caseDeletion must be a logical scalar or numeric 0/1.')
+    end
+    caseDeletionRequested=caseDeletionRequest;
 end
 
 % Convert the public plot request to three internal switches. Keep the
@@ -2107,6 +2176,12 @@ else
     X=[Ylagged X];
 end
 
+if caseDeletionRequested && autoRegressive
+    error('FSDA:LTSts:CaseDeletionARUnsupported', ...
+        ['caseDeletion is not available with autoregressive regressors, ' ...
+        'because the lagged design also depends on the response series.'])
+end
+
 % nexpl = number of potential explanatory variables
 isemptyX=isempty(X);
 if isemptyX
@@ -2420,8 +2495,8 @@ objectiveLSH=[LSH' inf(lLSH,1)];
 NumScale2ind=zeros(nbestindexes,lLSH);
 
 
-% Weights = units forming subset for the solution associated to the minimum
-% scale for each value of LSH.
+% Weights = units forming the robust set for each value of LSH; this is
+% expanded below for existing output and reweighting calculations.
 Weights=false(T,lLSH);
 
 brobLSH=zeros(p,lLSH);
@@ -3366,7 +3441,23 @@ if trendHPYN
         hpInference='not-reported-penalized-seasonal-coefficients';
     else
         invXX=hpProfileInvInfo(Xlin,bsbFinal);
-        hpInference='conditional-fixed-lambda-profiled-Wald';
+        if isempty(invXX)
+            hpInference='not-reported-rank-deficient-profiled-information';
+        else
+            hpInference='conditional-fixed-lambda-profiled-Wald';
+        end
+    end
+
+    % Compute case-deletion effects on the final reweighted inlier set.
+    % Membership and the locally refined shift are held fixed.
+    caseDeletionFinal=[];
+    if caseDeletionRequested
+        tauFinal=0;
+        if lshiftYN==1
+            tauFinal=posLS;
+        end
+        caseDeletionFinal=hpCaseDeletionInliers(bsbFinal,betaout, ...
+            trendHP,yhat,tauFinal);
     end
 
 else
@@ -3476,6 +3567,20 @@ else
         pval=2*(tcdf(-abs(tout), dfe));
     end
     B=[betaout sebetaout tout pval];
+
+    % Conditional case-deletion diagnostic on the final reweighted set.
+    % The polynomial trend and other model components are held in the
+    % selected model. A varying seasonal amplitude uses a local observed
+    % Hessian and therefore gives a first-order deletion effect.
+    caseDeletionFinal=[];
+    if caseDeletionRequested
+        tauFinal=0;
+        if lshiftYN==1
+            tauFinal=posLS;
+        end
+        caseDeletionFinal=polynomialCaseDeletionInliers( ...
+            find(weights),betaout,yhat,tauFinal);
+    end
 end
 
 % Computation of reweighted residuals.
@@ -3515,6 +3620,15 @@ if trendHPYN
     elseif seasonalPenaltyActive
         % Penalized coefficients are biased. Avoid forming their dense
         % covariance matrix and make unavailable inference explicit.
+        sebetaout=NaN(size(betaout));
+        statout=NaN(size(betaout));
+        pval=NaN(size(betaout));
+        B=[betaout sebetaout statout pval];
+    elseif isempty(invXX)
+        % The fitted signal is available, but the finite-dimensional
+        % coefficient covariance is numerically unidentified under this
+        % profiled information matrix. Do not discard the fit solely because
+        % optional coefficient-wise inference is unavailable.
         sebetaout=NaN(size(betaout));
         statout=NaN(size(betaout));
         pval=NaN(size(betaout));
@@ -3834,6 +3948,9 @@ components.levelshift=componentLevelshift;
 components.fitted=yhat;
 components.residual=yin-yhat;
 out.components=components;
+if caseDeletionRequested
+    out.caseDeletion=caseDeletionFinal;
+end
 
 seasonalPenaltyFinal=seasonalPenaltyValue(betaout);
 if strcmpi(seasonalType,'none')
@@ -4708,9 +4825,14 @@ end
 % subfunction hpFiniteJacobian
 % -------------------------------------------------------------------
 
-    function J=hpFiniteJacobian(beta0)
+    function J=hpFiniteJacobian(beta0,xShift)
         %hpFiniteJacobian Jacobian of the finite-dimensional HP component.
         % The HP trend itself is profiled out and is not included in J.
+        % xShift can supply a candidate shift without changing Xlshift.
+
+        if nargin<2
+            xShift=Xlshift;
+        end
 
         q=nseaso+nexpl+varampl+lshiftYN;
         if seasonalPenaltyActive
@@ -4738,8 +4860,362 @@ end
         end
 
         if lshiftYN==1
-            J(:,indlshiftcoef)=Xlshift;
+            J(:,indlshiftcoef)=xShift;
         end
+    end
+
+% -------------------------------------------------------------------
+% subfunction hpCaseDeletionInliers
+% -------------------------------------------------------------------
+
+    function diagnostic=hpCaseDeletionInliers(R,betaFinal,trendFinal,muFinal,tauFinal)
+        %hpCaseDeletionInliers Diagonal deletion effects for final inliers.
+        % change(i) is the change in fitted value at i after deleting i.
+        % The linear HP model is exact; varying seasonal amplitude uses the
+        % first-order formula based on the exact profiled Hessian.
+
+        R=sort(double(R(:)));
+        nInliers=numel(R);
+        emptyT=nan(T,1);
+        diagnostic=struct('available',false,'method','', ...
+            'change',emptyT,'bandAvailable',false, ...
+            'bandLower',emptyT,'bandUpper',emptyT, ...
+            'reason','','bandReason','');
+
+        if nInliers==0 || any(R<1) || any(R>T) || ...
+                any(R~=round(R)) || numel(unique(R))~=nInliers || ...
+                any(~isfinite(yin(R)))
+            diagnostic.reason='The final inlier set is empty or invalid.';
+            return
+        end
+
+        if lshiftYN==1
+            if ~isscalar(tauFinal) || ~isfinite(tauFinal) || ...
+                    tauFinal~=round(tauFinal) || tauFinal<1 || tauFinal>T
+                diagnostic.reason='The selected shift position is invalid.';
+                return
+            end
+            xShiftFinal=[zeros(tauFinal-1,1);ones(T-tauFinal+1,1)];
+        else
+            xShiftFinal=zeros(T,0);
+        end
+
+        J=hpFiniteJacobian(betaFinal,xShiftFinal);
+        q=size(J,2);
+        D=spdiags([ones(T,1) -2*ones(T,1) ones(T,1)],0:2,T-2,T);
+        W=sparse(R,R,ones(nInliers,1),T,T);
+        WR=sparse(R,(1:nInliers)',ones(nInliers,1),T,nInliers);
+        A=W+lambdaHP*(D'*D);
+
+        try
+            Adec=decomposition(A,'chol');
+            AinvWR=Adec\WR;
+            Pcols=WR-W*AinvWR;
+            WJ=W*J;
+            AinvWJ=Adec\WJ;
+            PJ=WJ-W*AinvWJ;
+        catch
+            diagnostic.reason='The profiled HP system is singular or ill-conditioned.';
+            return
+        end
+
+        if q==0
+            sensitivityColumns=AinvWR;
+        else
+            Hprof=full(J'*PJ+seasonalPenaltyForDesign(q));
+            Hprof=(Hprof+Hprof')/2;
+
+            if varampl>0
+                gFinal=muFinal-trendFinal;
+                eFinal=yin-gFinal;
+                eFinal(~isfinite(yin))=0;
+                WeFinal=W*eFinal;
+                pHe=WeFinal-W*(Adec\WeFinal);
+                Uamp=Seq(:,2:varampl+1);
+                cross=Xseaso'*bsxfun(@times,pHe,Uamp);
+                Hprof(indlinsc,indvarampl)= ...
+                    Hprof(indlinsc,indvarampl)-cross;
+                Hprof(indvarampl,indlinsc)= ...
+                    Hprof(indvarampl,indlinsc)-cross';
+                Hprof=(Hprof+Hprof')/2;
+            end
+
+            % Rescale local parameter coordinates by their profiled
+            % information norms. This invertible change of coordinates
+            % leaves fitted-signal sensitivity exactly unchanged, while
+            % avoiding a condition check dominated by coefficient units.
+            profileInfo=full(J'*PJ);
+            columnScale=sqrt(max(real(diag(profileInfo)),0))';
+            if any(~isfinite(Hprof(:))) || any(~isfinite(columnScale)) || ...
+                    any(columnScale<=0)
+                diagnostic.reason='The conditional exact Hessian or its Jacobian scaling is invalid.';
+                return
+            end
+            parameterScale=diag(1./columnScale);
+            Jscaled=J*parameterScale;
+            AinvWJscaled=AinvWJ*parameterScale;
+            Hscaled=parameterScale'*Hprof*parameterScale;
+            Hscaled=(Hscaled+Hscaled')/2;
+            scaledRcond=rcond(Hscaled);
+            if any(~isfinite(Hscaled(:))) || ~isfinite(scaledRcond) || ...
+                    scaledRcond<1e-10
+                diagnostic.reason=sprintf(['The conditionally exact Hessian ' ...
+                    'remains numerically singular after Jacobian scaling ' ...
+                    '(reciprocal condition %.3g).'],scaledRcond);
+                return
+            end
+            [~,cholFlag]=chol(Hscaled);
+            if cholFlag~=0
+                diagnostic.reason='The conditional exact Hessian is not positive definite.';
+                return
+            end
+            sensitivityColumns=AinvWR+full(Jscaled-AinvWJscaled)* ...
+                (Hscaled\(Jscaled'*Pcols));
+        end
+
+        diagonal=zeros(nInliers,1);
+        for ii=1:nInliers
+            diagonal(ii)=sensitivityColumns(R(ii),ii);
+        end
+        residualFinal=yin(R)-muFinal(R);
+        denominator=1-diagonal;
+        validR=isfinite(denominator) & abs(denominator)>sqrt(eps) & ...
+            isfinite(diagonal);
+        multiplier=nan(nInliers,1);
+        multiplier(validR)=-residualFinal(validR)./denominator(validR);
+        diagonalChange=diagonal.*multiplier;
+        validR=validR & isfinite(diagonalChange);
+        if ~any(validR)
+            diagnostic.reason=['No inlier has a finite case-deletion ' ...
+                'self-effect under the conditional fit.'];
+            return
+        end
+
+        % The reported profile is the diagonal of the case-deletion map:
+        % at coordinate i it records the effect of deleting observation i
+        % on the fitted value at that same coordinate. Outlier positions
+        % remain NaN because they are not deletion cases.
+        change=nan(T,1);
+        change(R(validR))=diagonalChange(validR);
+
+        % Conditional pointwise reference band. With R and the model fixed,
+        % let S_R be the T-by-|R| sensitivity matrix and A=I-S_RR. Under
+        % independent homoskedastic Gaussian errors and a conditionally
+        % unbiased fit, Var(r_i)=sigma^2*||A(i,:)||^2 and
+        % Var(change_i)=[S_ii/(1-S_ii)]^2 Var(r_i). The time-varying
+        % amplitude case uses the local first-order sensitivity.
+        Srr=full(sensitivityColumns(R,:));
+        Ares=eye(nInliers)-Srr;
+        residualVarianceFactor=sum(Ares(:).^2);
+        bandLower=nan(T,1);
+        bandUpper=nan(T,1);
+        bandAvailable=false;
+        bandReason='';
+        if isfinite(residualVarianceFactor) && residualVarianceFactor>eps
+            sigmaSquared=sum(residualFinal.^2)/residualVarianceFactor;
+            if isfinite(sigmaSquared) && sigmaSquared>0
+                residualVariance=sigmaSquared*sum(Ares.^2,2);
+                seR=abs(diagonal./denominator).*sqrt(max(residualVariance,0));
+                goodBand=validR & isfinite(seR);
+                if any(goodBand)
+                    zcrit=norminv(0.975);
+                    bandLower(R(goodBand))=-zcrit*seR(goodBand);
+                    bandUpper(R(goodBand))= zcrit*seR(goodBand);
+                    bandAvailable=true;
+                else
+                    bandReason='No finite pointwise standard errors were obtained.';
+                end
+            else
+                bandReason='The conditional residual variance estimate is zero or invalid.';
+            end
+        else
+            bandReason='The residual operator does not provide a positive variance divisor.';
+        end
+
+        if varampl>0
+            method='first-order';
+        else
+            method='exact-linear';
+        end
+        diagnostic.available=true;
+        diagnostic.method=method;
+        diagnostic.change=change;
+        diagnostic.bandLower=bandLower;
+        diagnostic.bandUpper=bandUpper;
+        diagnostic.bandAvailable=bandAvailable;
+        diagnostic.bandReason=bandReason;
+        diagnostic.reason='';
+    end
+
+% -------------------------------------------------------------------
+% subfunction polynomialCaseDeletionInliers
+% -------------------------------------------------------------------
+
+    function diagnostic=polynomialCaseDeletionInliers(R,betaFinal,muFinal,tauFinal)
+        %polynomialCaseDeletionInliers Diagonal deletion effects for the
+        % final polynomial-trend reweighted fit. Fixed-amplitude models are
+        % linear and exact; varying seasonal amplitude uses the observed
+        % local Hessian and is first-order.
+
+        R=sort(double(R(:)));
+        nInliers=numel(R);
+        emptyT=nan(T,1);
+        diagnostic=struct('available',false,'method','', ...
+            'change',emptyT,'bandAvailable',false, ...
+            'bandLower',emptyT,'bandUpper',emptyT, ...
+            'reason','','bandReason','');
+
+        if nInliers==0 || any(R<1) || any(R>T) || ...
+                any(R~=round(R)) || numel(unique(R))~=nInliers || ...
+                any(~isfinite(yin(R)))
+            diagnostic.reason='The final inlier set is empty or invalid.';
+            return
+        end
+
+        if lshiftYN==1
+            if ~isscalar(tauFinal) || ~isfinite(tauFinal) || ...
+                    tauFinal~=round(tauFinal) || tauFinal<1 || tauFinal>T
+                diagnostic.reason='The selected shift position is invalid.';
+                return
+            end
+            xShiftFinal=[zeros(tauFinal-1,1);ones(T-tauFinal+1,1)];
+        else
+            xShiftFinal=zeros(T,0);
+        end
+
+        if varampl==0
+            if lshiftYN==1
+                J=[Xsel xShiftFinal];
+            else
+                J=Xsel;
+            end
+        else
+            q=ntrend+nseaso+nexpl+varampl+lshiftYN;
+            if seasonalPenaltyActive
+                J=sparse(T,q);
+            else
+                J=zeros(T,q);
+            end
+            if ntrend>0
+                J(:,1:ntrend)=Xtrend;
+            end
+            if nseaso>0
+                seasonalBase=Xseaso*betaFinal(indlinsc);
+                amplitude=1+Seq(:,2:varampl+1)*betaFinal(indvarampl);
+                J(:,indlinsc)=Xseaso.*amplitude;
+            else
+                seasonalBase=zeros(T,1);
+            end
+            if nexpl>0
+                J(:,indexpl)=X;
+            end
+            if varampl>0
+                J(:,indvarampl)=seasonalBase.*Seq(:,2:varampl+1);
+            end
+            if lshiftYN==1
+                J(:,indlshiftcoef)=xShiftFinal;
+            end
+        end
+
+        q=size(J,2);
+        if q==0
+            diagnostic.reason='The fitted model has no estimable coefficients.';
+            return
+        end
+        Jr=J(R,:);
+        H=Jr'*Jr+seasonalPenaltyForDesign(q);
+        if varampl>0
+            % For mu=(1+U*gamma).*seasonBase, the only nonzero
+            % second derivatives are cross-derivatives between seasonal
+            % coefficients and amplitude coefficients. The observed
+            % least-squares Hessian is J'J - sum_i residual_i Hessian(mu_i).
+            residualR=yin(R)-muFinal(R);
+            Uamp=Seq(R,2:varampl+1);
+            cross=Xseaso(R,:)'*bsxfun(@times,residualR,Uamp);
+            H(indlinsc,indvarampl)=H(indlinsc,indvarampl)-cross;
+            H(indvarampl,indlinsc)=H(indvarampl,indlinsc)-cross';
+        end
+        H=(H+H')/2;
+        if any(~isfinite(H(:))) || rcond(full(H))<1e-10
+            diagnostic.reason='The conditional observed Hessian is singular or ill-conditioned.';
+            return
+        end
+        [~,cholFlag]=chol(full(H));
+        if cholFlag~=0
+            diagnostic.reason='The conditional observed Hessian is not positive definite.';
+            return
+        end
+
+        try
+            sensitivityColumns=full(J*(H\Jr'));
+        catch
+            diagnostic.reason='The conditional sensitivity system could not be solved.';
+            return
+        end
+        diagonal=zeros(nInliers,1);
+        for ii=1:nInliers
+            diagonal(ii)=sensitivityColumns(R(ii),ii);
+        end
+        residualFinal=yin(R)-muFinal(R);
+        denominator=1-diagonal;
+        validR=isfinite(denominator) & abs(denominator)>sqrt(eps) & ...
+            isfinite(diagonal);
+        multiplier=nan(nInliers,1);
+        multiplier(validR)=-residualFinal(validR)./denominator(validR);
+        diagonalChange=diagonal.*multiplier;
+        validR=validR & isfinite(diagonalChange);
+        if ~any(validR)
+            diagnostic.reason=['No inlier has a finite case-deletion ' ...
+                'self-effect under the conditional fit.'];
+            return
+        end
+
+        change=nan(T,1);
+        change(R(validR))=diagonalChange(validR);
+
+        % Conditional plug-in reference band. Its boundary widening is
+        % intentional: it reflects the larger conditional variance of
+        % self-effects at times with greater leverage.
+        Srr=full(sensitivityColumns(R,:));
+        Ares=eye(nInliers)-Srr;
+        residualVarianceFactor=sum(Ares(:).^2);
+        bandLower=nan(T,1);
+        bandUpper=nan(T,1);
+        bandAvailable=false;
+        bandReason='';
+        if isfinite(residualVarianceFactor) && residualVarianceFactor>eps
+            sigmaSquared=sum(residualFinal.^2)/residualVarianceFactor;
+            if isfinite(sigmaSquared) && sigmaSquared>0
+                residualVariance=sigmaSquared*sum(Ares.^2,2);
+                seR=abs(diagonal./denominator).*sqrt(max(residualVariance,0));
+                goodBand=validR & isfinite(seR) & seR>0;
+                if any(goodBand)
+                    zcrit=norminv(0.975);
+                    bandLower(R(goodBand))=-zcrit*seR(goodBand);
+                    bandUpper(R(goodBand))= zcrit*seR(goodBand);
+                    bandAvailable=true;
+                else
+                    bandReason='No finite pointwise standard errors were obtained.';
+                end
+            else
+                bandReason='The conditional residual variance estimate is zero or invalid.';
+            end
+        else
+            bandReason='The residual operator does not provide a positive variance divisor.';
+        end
+
+        method='exact-linear';
+        if varampl>0
+            method='first-order';
+        end
+        diagnostic.available=true;
+        diagnostic.method=method;
+        diagnostic.change=change;
+        diagnostic.bandLower=bandLower;
+        diagnostic.bandUpper=bandUpper;
+        diagnostic.bandAvailable=bandAvailable;
+        diagnostic.bandReason=bandReason;
+        diagnostic.reason='';
     end
 
 % -------------------------------------------------------------------
@@ -4793,9 +5269,13 @@ end
             G=G+seasonalPenaltyForDesign(q);
         end
 
-        if rank(full(G))<q
-            error('FSDA:LTSts:HPFinalInformation', ...
-                'The profiled HP information matrix is rank deficient.')
+        if rank(full(G))<q || rcond(full(G))<1e-12
+            % This matrix is used only for coefficient-wise inference; the
+            % HP fitted signal has already been computed. A nearly singular
+            % profiled information matrix must therefore suppress the
+            % covariance report rather than abort estimation.
+            invInfo=[];
+            return
         end
 
         if seasonalPenaltyActive
