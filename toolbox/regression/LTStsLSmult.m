@@ -81,6 +81,10 @@ function out = LTStsLSmult(y,varargin)
 %                       Therefore, for example, model.seasonal=201
 %                       corresponds to B=1 and G=2, while model.seasonal=3
 %                       corresponds to B=3 and G=0;
+%               model.seasonalType, model.seasonalTimeOrder and the nested
+%                       model.seasonality structure follow the same
+%                       precedence and defaults as LTSts, resolved by
+%                       aux.resolveLTStsSeasonality.
 %               model.X  =  matrix of size T-by-nexpl containing the
 %                         values of nexpl extra covariates which are likely
 %                         to affect y.
@@ -312,12 +316,49 @@ function out = LTStsLSmult(y,varargin)
 
 %}
 
+%{
+    %% Detect level shifts with penalized seasonal profiles.
+    % The model accounts for smooth year-to-year changes in a one-harmonic
+    % seasonal profile while LTStsLSmult searches for level shifts.
+    rng(1)
+    T=120;
+    s=12;
+    nYears=T/s;
+    modelSIM=struct;
+    modelSIM.trend=1;
+    modelSIM.trendb=[5 0.2];
+    modelSIM.s=s;
+    modelSIM.seasonal=1;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    modelSIM.seasonalb=[8+linspace(-2,2,nYears)' ...
+        -4+linspace(1,-1,nYears)'];
+    % Use a large shift at a known position so it is clearly detectable.
+    modelSIM.lshift=60;
+    modelSIM.lshiftb=5000;
+    modelSIM.signal2noiseratio=100;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    modelFIT=struct;
+    modelFIT.trend=1;
+    modelFIT.s=s;
+    modelFIT.seasonal=1;
+    modelFIT.seasonality=modelSIM.seasonality;
+    modelFIT.X=[];
+    outLS=LTStsLSmult(outSIM.y,'model',modelFIT,'maxLS',1, ...
+        'sampleLS',60,'alphaLS',0.05,'thresLS',20,'plots',0,'msg',0);
+    disp(outLS.LSpos)
+%}
+
 %% Beginning of code
 
 % default model
 model       = struct;
 model.trend = 0;
 model.seasonal=1;
+model.seasonalType='harmonic';
+model.seasonalTimeOrder=1;
+model.seasonality=[];
 
 options=struct('msg',false,'plots',0,'maxLS',5,'alphaLTS',0.05,'bdp',0.1,...
     'alphaLS',0.01,'thresLS',20,'startLS',3,'sampleLS',[],'model',model);
@@ -371,6 +412,10 @@ ij=1;
 if ~isfield(model,'X') 
     model.X=[];
 end
+seasonalitySpec=aux.resolveLTStsSeasonality(model);
+model.seasonal=seasonalitySpec.legacyCode;
+model.seasonalType=seasonalitySpec.type;
+model.seasonalTimeOrder=seasonalitySpec.timeOrder;
 if T>thresLS
     if isempty(sampleLS) 
         model.lshift = startLS:T-startLS;

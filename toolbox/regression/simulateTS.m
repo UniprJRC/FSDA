@@ -67,6 +67,12 @@ function [out] = simulateTS(T,varargin)
 %                       If this field is an empty double (default), the
 %                       simulated time series will not contain a seasonal
 %                       component.
+%               model.seasonalType and model.seasonalTimeOrder are the
+%                       legacy seasonal aliases. model.seasonality is the
+%                       nested seasonal structure also used by LTSts; when
+%                       nonempty, its supplied fields take precedence over
+%                       the aliases. The specification is resolved by
+%                       aux.resolveLTStsSeasonality.
 %               model.seasonalb = vector of doubles containing the beta
 %                       coefficients for the seasonal component.
 %                       For example, model.seasonal = 201 and model
@@ -77,6 +83,12 @@ function [out] = simulateTS(T,varargin)
 %                       If this field is an empty double (default), the
 %                       simulated time series will not contain a seasonal
 %                       component.
+%                       For dummy seasonality, the coefficients use the
+%                       centered seasonal-contrast design described for
+%                       LTSts. For penalized evolution, coefficients are
+%                       supplied by year and seasonal-basis coordinate.
+%                       A matrix has one row per year; a vector is supplied
+%                       in year-block order.
 %               model.X  = scalar or matrix of size T-by-nexpl. If model.X
 %                       is a matrix of size T-by-nexpl, it contains the
 %                       values of nexpl extra covariates that
@@ -488,6 +500,47 @@ function [out] = simulateTS(T,varargin)
     out=LTSts(y,'model',model,'plots',1,'dispresults',true);
 %}
 
+%{
+    %% Simulate a polynomial seasonal-dummy component.
+    % The 12 monthly effects are represented by centered contrasts. Their
+    % amplitudes change linearly across years (degree 1).
+    rng(1)
+    T=120;
+    s=12;
+    model=struct;
+    model.trend=1;
+    model.trendb=[2 0.15];
+    model.s=s;
+    model.seasonal=1;
+    model.seasonality=struct('type','dummy', ...
+        'evolution','polynomial','degree',1);
+    monthlyContrast=[8 -3 5 -7 2 4 -4 6 -5 3 -2];
+    model.seasonalb=[monthlyContrast 0.8*monthlyContrast];
+    model.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',model,'plots',1);
+%}
+
+%{
+    %% Simulate penalized harmonic seasonal profiles.
+    % The two Fourier coefficients are allowed to vary by year, with a
+    % second-difference penalty controlling their smoothness over time.
+    rng(1)
+    T=120;
+    s=12;
+    nYears=T/s;
+    model=struct;
+    model.trend=1;
+    model.trendb=[5 0.2];
+    model.s=s;
+    model.seasonal=1;
+    model.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    model.seasonalb=[8+linspace(-2,2,nYears)' ...
+        -4+linspace(1,-1,nYears)'];
+    model.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',model,'plots',1);
+%}
+
 %% Beginning of code
 
 % seq is the vector that will contain linear time trend.
@@ -504,6 +557,9 @@ modeldef.trend    = 1;        % linear trend with intercept
 modeldef.trendb   = [0;1];    % coefficients for the trend
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = [];       % no seasonal component
+modeldef.seasonalType = 'harmonic';
+modeldef.seasonalTimeOrder = 1;
+modeldef.seasonality = [];     % nested seasonal specification
 modeldef.seasonalb= [];       %
 modeldef.X        = [];       % no explanatory variables
 modeldef.Xb       = [];       %
@@ -576,10 +632,29 @@ end
 %% Get model parameters
 
 model    = modeldef;
+modelForSeasonality=model;
+if ~isempty(model.seasonality) && ...
+        ~isfield(options.model,'seasonal') && ...
+        isstruct(model.seasonality) && isscalar(model.seasonality) && ...
+        ~isfield(model.seasonality,'harmonics')
+    % LTSts defaults the harmonic count to one when the nested form omits it.
+    modelForSeasonality.seasonal=1;
+end
+seasonalitySpec=aux.resolveLTStsSeasonality(modelForSeasonality);
+if ~isfield(options.model,'seasonal') && ...
+        isempty(model.seasonal) && ~seasonalitySpec.isModern && ...
+        seasonalitySpec.isDummy
+    % A dummy seasonal alias inherits LTSts' default seasonal indicator.
+    modelForSeasonality.seasonal=1;
+    seasonalitySpec=aux.resolveLTStsSeasonality(modelForSeasonality);
+end
+model.seasonal=seasonalitySpec.legacyCode;
+model.seasonalType=seasonalitySpec.type;
+model.seasonalTimeOrder=seasonalitySpec.timeOrder;
 trend    = model.trend;       % get kind of trend
 trendb   = model.trendb;      % coefficients for trend
 s        = model.s;           % get periodicity of time series
-seasonal = model.seasonal;    % get number of harmonics
+seasonal = seasonalitySpec.legacyCode; % resolved legacy harmonic code
 seasonalb= model.seasonalb;   % coefficients for seasonal component
 X        = model.X;
 Xb       = model.Xb;
@@ -687,7 +762,95 @@ end
 
 %% checks on the seasonal component
 if seasonal==0; seasonal=[]; end
-if ~isempty(seasonal) && seasonal >0
+varampl=0;
+seasonalBasisDimension=0;
+seasonalPenaltyActive=seasonalitySpec.enabled && ...
+    strcmp(seasonalitySpec.evolution,'penalized');
+if (seasonalPenaltyActive || ...
+        (seasonalitySpec.isDummy && seasonalitySpec.enabled)) && ...
+        ~(isnumeric(s) && isscalar(s) && isfinite(s) && ...
+        s>=2 && s==fix(s))
+    if seasonalPenaltyActive
+        error('FSDA:simulateTS:WrongInput', ...
+            'Penalized seasonality requires an integer seasonal period s >= 2.')
+    else
+        error('FSDA:simulateTS:WrongInput', ...
+            'Dummy seasonality requires an integer seasonal period s >= 2.')
+    end
+end
+nYears=ceil(T/s);
+
+if seasonalPenaltyActive
+    if nYears<=seasonalitySpec.differenceOrder
+        error('FSDA:simulateTS:WrongInput', ...
+            'The series must contain more years than the seasonal differenceOrder.')
+    end
+    if seasonalitySpec.isDummy
+        ncontrast=s-1;
+        seasonalProfileBasis=[eye(ncontrast); zeros(1,ncontrast)]- ...
+            (ones(s,1)/s)*ones(1,ncontrast);
+    else
+        if ~(isnumeric(seasonalitySpec.harmonics) && ...
+                isscalar(seasonalitySpec.harmonics) && ...
+                seasonalitySpec.harmonics>=1 && ...
+                seasonalitySpec.harmonics<=floor(s/2))
+            error('FSDA:simulateTS:WrongInput', ...
+                'Harmonic count must be between 1 and floor(s/2).')
+        end
+        seasonalProfileBasis=zeros(s,2*seasonalitySpec.harmonics);
+        phase=(1:s)';
+        for j=1:seasonalitySpec.harmonics
+            seasonalProfileBasis(:,2*j-1:2*j)= ...
+                [cos(j*2*pi*phase/s) sin(j*2*pi*phase/s)];
+        end
+        if mod(s,2)==0 && seasonalitySpec.harmonics==s/2
+            seasonalProfileBasis=seasonalProfileBasis(:,1:end-1);
+        end
+    end
+    seasonalBasisDimension=size(seasonalProfileBasis,2);
+    seasonIndex=mod(seq-1,s)+1;
+    yearIndex=floor((seq-1)/s);
+    Xseaso=sparse(T,nYears*seasonalBasisDimension);
+    for iy=0:nYears-1
+        rows=find(yearIndex==iy);
+        cols=iy*seasonalBasisDimension+(1:seasonalBasisDimension);
+        Xseaso(rows,cols)=seasonalProfileBasis(seasonIndex(rows),:);
+    end
+    if seasonalitySpec.isDummy
+        seasonal=1;
+    end
+    nseaso=size(Xseaso,2);
+elseif seasonalitySpec.isDummy && seasonalitySpec.enabled
+    if ~(isnumeric(seasonal) && isscalar(seasonal) && ...
+            isfinite(seasonal) && ismember(seasonal,[0 1]))
+        error('FSDA:simulateTS:WrongInput', ...
+            'For dummy seasonality, seasonal must be 0 or 1.')
+    end
+    if seasonal>0
+        seasonal=1;
+        ncontrast=s-1;
+        seasonIndex=mod(seq-1,s)+1;
+        seasonIndicators=sparse(seq,seasonIndex,1,T,s);
+        seasonContrast=[eye(ncontrast); zeros(1,ncontrast)]- ...
+            (ones(s,1)/s)*ones(1,ncontrast);
+        XseasonContrast=seasonIndicators*seasonContrast;
+        yearIndex=floor((seq-1)/s);
+        yearScale=max(nYears-1,1);
+        yearCoordinate=(yearIndex-(nYears-1)/2)/yearScale;
+        seasonalTimeOrder=seasonalitySpec.timeOrder;
+        Xseaso=zeros(T,ncontrast*(seasonalTimeOrder+1));
+        for ig=0:seasonalTimeOrder
+            cols=ig*ncontrast+(1:ncontrast);
+            Xseaso(:,cols)=bsxfun(@times,XseasonContrast, ...
+                yearCoordinate.^ig);
+        end
+        seasonalBasisDimension=size(Xseaso,2);
+        nseaso=size(Xseaso,2);
+    else
+        nseaso=0;
+        Xseaso=[];
+    end
+elseif ~isempty(seasonal) && seasonal >0
     sstring=num2str(seasonal);
     if seasonal>100
         varampl=str2double(sstring(1));
@@ -711,8 +874,17 @@ if ~isempty(seasonal) && seasonal >0
     end
     nseaso=size(Xseaso,2);
 else
+    Xseaso=[];
     nseaso=0;
-    varampl=0;
+end
+
+if seasonalPenaltyActive && ~isempty(seasonalb) && ~isvector(seasonalb)
+    if ~isequal(size(seasonalb),[nYears seasonalBasisDimension])
+        error('FSDA:simulateTS:WrongInput', ...
+            ['For penalized seasonality, a seasonal coefficient matrix ' ...
+            'must have one row per year and one column per basis term.'])
+    end
+    seasonalb=reshape(seasonalb',[],1);
 end
 
 if nocheck == false
