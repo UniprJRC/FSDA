@@ -211,12 +211,16 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               samples into the time unit. For example, if model.s=12
 %               (that is the data are monthly) and the first observation
 %               starts in March 2016, then StartDate=[2016,3]; Similarly,
-%               if models.s=4 (that is the data are quarterly) and the first
+%               if model.s=4 (that is the data are quarterly) and the first
 %               observation starts in the second quarter or year 2014, then
-%               StartData=[2014,2]. The information in option StartDate
-%               will be used to create output dates when outEST does not
-%               contain RowTimes from a timetable. Timetable RowTimes take
-%               precedence over this option.
+%               StartDate=[2014,2]. The second element identifies the first
+%               sample period and must be between 1 and model.s. For weekly
+%               data with model.s=52, week 1 is anchored at January 1. The
+%               information in option StartDate is also used for other
+%               frequencies, with samples evenly spaced over a mean year.
+%               These dates are used only when outEST does not contain
+%               timetable RowTimes.
+%               Timetable RowTimes take precedence over this option.
 %                 Example - 'StartDate',[2016,3]
 %                 Data Types - double
 %
@@ -1372,22 +1376,70 @@ if isfield(outEST,'rowTimes') && ~isempty(outEST.rowTimes)
         lastTime=observedTimes(end);
         if n>=2
             previousTime=observedTimes(end-1);
-            monthStep=12*(year(lastTime)-year(previousTime))+ ...
-                month(lastTime)-month(previousTime);
-            nextPreviousDay=previousTime+caldays(1);
-            nextLastDay=lastTime+caldays(1);
-            previousIsMonthEnd=year(nextPreviousDay)~=year(previousTime) || ...
-                month(nextPreviousDay)~=month(previousTime);
-            lastIsMonthEnd=year(nextLastDay)~=year(lastTime) || ...
-                month(nextLastDay)~=month(lastTime);
-            monthlyStep=monthStep>0 && ...
-                (day(previousTime)==day(lastTime) || ...
-                (previousIsMonthEnd && lastIsMonthEnd));
-            if monthlyStep
-                futureTimes=lastTime+calmonths(monthStep*(1:nfore)');
+            observedDays=dateshift(observedTimes,'start','day');
+            daySteps=days(diff(observedDays));
+            regularDayStep=~isempty(daySteps) && ...
+                all(daySteps==daySteps(1)) && daySteps(1)>0;
+
+            if regularDayStep
+                % Calendar-day steps preserve local wall time across DST.
+                futureTimes=lastTime+caldays(daySteps(1)*(1:nfore)');
             else
-                timeStep=lastTime-previousTime;
-                futureTimes=lastTime+timeStep.*(1:nfore)';
+                % Detect a regular calendar-month cadence from the full
+                % history, not just the final pair of observations.
+                monthIndex=12*(year(observedTimes)-year(observedTimes(1)))+ ...
+                    month(observedTimes)-month(observedTimes(1));
+                monthSteps=diff(monthIndex);
+                regularMonthStep=~isempty(monthSteps) && ...
+                    all(monthSteps==monthSteps(1)) && monthSteps(1)>0;
+                calendarDay=[];
+                timeOfDay=observedTimes-dateshift(observedTimes,'start','day');
+                sameTimeOfDay=all(timeOfDay==timeOfDay(1));
+
+                if regularMonthStep && sameTimeOfDay
+                    monthEndDay=day(dateshift(observedTimes,'end','month'));
+                    observedDay=day(observedTimes);
+                    for candidateDay=1:31
+                        expectedDay=min(candidateDay*ones(size(monthEndDay)), ...
+                            monthEndDay);
+                        if all(observedDay==expectedDay)
+                            calendarDay=candidateDay;
+                            break
+                        end
+                    end
+                end
+
+                if ~isempty(calendarDay)
+                    % Generate future month starts, then restore the
+                    % observed day-of-month pattern (including month-end).
+                    firstOfMonth=dateshift(lastTime,'start','month');
+                    firstOfMonth=dateshift(firstOfMonth,'start','day');
+                    futureMonthStarts=firstOfMonth+ ...
+                        calmonths(monthSteps(1)*(1:nfore)');
+                    futureMonthEndDay=day( ...
+                        dateshift(futureMonthStarts,'end','month'));
+                    futureDay=min(calendarDay*ones(nfore,1), ...
+                        futureMonthEndDay);
+                    if isempty(lastTime.TimeZone)
+                        futureTimes=datetime(year(futureMonthStarts), ...
+                            month(futureMonthStarts),futureDay, ...
+                            repmat(hour(lastTime),nfore,1), ...
+                            repmat(minute(lastTime),nfore,1), ...
+                            repmat(second(lastTime),nfore,1));
+                    else
+                        futureTimes=datetime(year(futureMonthStarts), ...
+                            month(futureMonthStarts),futureDay, ...
+                            repmat(hour(lastTime),nfore,1), ...
+                            repmat(minute(lastTime),nfore,1), ...
+                            repmat(second(lastTime),nfore,1), ...
+                            'TimeZone',lastTime.TimeZone);
+                    end
+                else
+                    % For other datetime cadences, extend the last elapsed
+                    % interval as a fallback.
+                    timeStep=lastTime-previousTime;
+                    futureTimes=lastTime+timeStep.*(1:nfore)';
+                end
             end
         elseif s==52
             futureTimes=lastTime+calweeks((1:nfore)');
@@ -1418,14 +1470,38 @@ if isfield(outEST,'rowTimes') && ~isempty(outEST.rowTimes)
             'outEST.rowTimes must contain datetime or duration values.')
     end
 elseif ~isempty(StartDate)
-    IniYear=StartDate(1);
-    FinalYear=IniYear+ceil(T/s);
-    [years, months] = meshgrid(IniYear:FinalYear, 1:12/s:12);
-    years=years(1:T);
-    months=months(1:T);
-    % Convert date and time to serial date number
-    datesnumeric=datenum(years(:), months(:), 1);
-    dates=datetime(datesnumeric,'ConvertFrom','datenum');
+    if ~(isnumeric(StartDate) && isvector(StartDate) && ...
+            numel(StartDate)==2 && all(isfinite(StartDate)) && ...
+            all(StartDate==floor(StartDate)))
+        error('FSDA:forecastTS:WrongStartDate', ...
+            'StartDate must be a two-element integer vector [year,period].')
+    end
+    StartDate=StartDate(:)';
+    if StartDate(2)<1 || StartDate(2)>s
+        error('FSDA:forecastTS:WrongStartDate', ...
+            'The StartDate period must be between 1 and model.s.')
+    end
+
+    periodOffset=StartDate(2)-1+(0:T-1)';
+    monthsPerPeriod=12/s;
+    if s<=12 && abs(monthsPerPeriod-round(monthsPerPeriod))< ...
+            10*eps(max(1,monthsPerPeriod))
+        monthsPerPeriod=round(monthsPerPeriod);
+        monthIndex=12*(StartDate(1)-1)+ ...
+            monthsPerPeriod*periodOffset;
+        dateYears=floor(monthIndex/12)+1;
+        dateMonths=mod(monthIndex,12)+1;
+        dates=datetime(dateYears,dateMonths,ones(T,1));
+    elseif s==52
+        % Week 1 is anchored at January 1 of StartDate(1).
+        dates=datetime(StartDate(1),1,1)+calweeks(periodOffset);
+    elseif s==365 || s==366
+        dates=datetime(StartDate(1),1,1)+caldays(periodOffset);
+    else
+        % For other frequencies, place samples evenly across a mean year.
+        dates=datetime(StartDate(1),1,1)+days(periodOffset*365.2425/s);
+    end
+    datesnumeric=datenum(dates);
     hasDateAxis=true;
 else
     datesnumeric=(1:T)';
