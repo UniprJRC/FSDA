@@ -4156,9 +4156,9 @@ if coder.target('MATLAB')
         else
             componentTime=(1:T)';
         end
+
         figure('Name','LTSts estimated components', ...
-            'NumberTitle','off','Position',[100 50 950 ...
-            max(650,140*nComponentPanels)]);
+            'NumberTitle','off');
 
         for ipanel=1:nComponentPanels
             ax=subplot(nComponentPanels,1,ipanel);
