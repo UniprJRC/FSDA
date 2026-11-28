@@ -1026,6 +1026,7 @@ else
 end
 
 X = model.X;
+XUser = X;
 
 % Order of the autoregressive component
 ARp = model.ARp;
@@ -1033,7 +1034,8 @@ if length(ARp)>6
     disp('Number of autoregressive component is too big and can create model instability: it is set to 6');
     ARp=ARp(1:6);
 end
-if length(ARp)>1 || ARp>0
+hasAR = ~isempty(ARp) && any(ARp>0);
+if hasAR
 
     yToUseforLagged=y;
     if ~isempty(model.ARtentout)
@@ -1096,12 +1098,8 @@ end
 
 
 % Autoregressive recursion
-if length(ARp)>1 || ARp>0
-    % Separate autoregressive and other explanatory variables component
-    %yhatXAR=yhatX(:,1:ARp);  %WARNING: TO DO,TO CHECK: yhatX puo avere una sola colonna.
-    yhatXAR=0;
-    % yhatXexpl=yhatX(:,ARp+1:end);
-    yhatXexpl=yhatX;
+if hasAR
+    % Separate autoregressive and other explanatory-variable contributions.
 
     % Find final fitted values
     % yFore contains in the first n positions the real values of the time
@@ -1113,8 +1111,21 @@ if length(ARp)>1 || ARp>0
     yFore(1:n)=y;
     yhatfinal=yhat;
 
-    % Extract vector of ARp coefficients
+    % Extract vector of ARp coefficients and reconstruct the in-sample
+    % autoregressive contribution from the lagged-response design matrix.
     bARp=betaout(ntrend+nseaso+1:ntrend+nseaso+length(ARp));
+    yhatXAR=zeros(T,1);
+    yhatXAR(1:n)=Ylagged(1:n,:)*bARp;
+
+    % XUser contains only user-supplied explanatory variables. The AR lags
+    % were prepended to X above and must not be included in this component.
+    if isempty(XUser)
+        yhatXexpl=0;
+    else
+        bX=betaout(ntrend+nseaso+length(ARp)+1: ...
+            ntrend+nseaso+nexpl);
+        yhatXexpl=XUser*bX;
+    end
     % For the forecast use previous estimated values if the autoregressive
     % coefficients multiply y_{n+1}, y_{n+2} ... of real values of the time
     % series if the autoregressive coefficients multiply y_{n}, y_{n-1} ..
@@ -1148,8 +1159,12 @@ else
     yhatseasoFORE=0;
 end
 
-if Tround>0 && ~isempty(yhatXAR) && yhatXAR(1)~=0
-    yhatXARMEAN=mean(yhatXAR(1:Tround));
+if hasAR
+    if Tround>0
+        yhatXARMEAN=mean(yhatXAR(1:Tround));
+    else
+        yhatXARMEAN=0;
+    end
     yhatXAR=yhatXAR-yhatXARMEAN;
     ARpresent=true;
 else
@@ -1157,8 +1172,12 @@ else
     ARpresent=false;
 end
 
-if Tround>0 && ~isempty(yhatXexpl) && yhatXexpl(1)~=0
-    yhatXexplMEAN=mean(yhatXexpl(1:Tround));
+if numel(yhatXexpl)>1
+    if Tround>0
+        yhatXexplMEAN=mean(yhatXexpl(1:Tround));
+    else
+        yhatXexplMEAN=0;
+    end
     yhatXexpl=yhatXexpl-yhatXexplMEAN;
     yhatXexplFORE=yhatXexpl(n+1:end);
 else
@@ -1192,7 +1211,7 @@ else
     fdiffstep=[];
     % If there is the autoregressive component the Jacobian is based on the
     % initial signal before the autoregressive recursion
-    if length(ARp)>1 || ARp>0
+    if hasAR
         J = getjacobianFS(betaout,fdiffstep,@lik,yhatini);
     else
         J = getjacobianFS(betaout,fdiffstep,@lik,yfitFS);
@@ -1604,7 +1623,7 @@ if plots==1 || plots==2
     deltay = (maxe-mine)*0.1;
     yaxlim = [mine - deltay ; maxe + deltay];
 
-    figure;
+    figure('Name',titl,'NumberTitle','off');
     yfore=yhat;
     % Plot original time series
     plot(datesnumeric(1:n),y,'Color',clr(1),'LineStyle',syb{1},'LineWidth',1);
@@ -1649,7 +1668,7 @@ end
 % underlying components
 if  plots==2
     lwd=1;
-    figure
+    figure('Name',[char(titl) ' - decomposition'],'NumberTitle','off')
     % Plot the different components of the time series (including forecast period)
     nexttile
     hold('on')
@@ -1679,7 +1698,7 @@ if  plots==2
     ylim(ylimits)
     xlim(xlimits)
 
-    if ~isempty(outFORE.seasonal)
+    if numel(outFORE.seasonal)>1
         nexttile
         plot(datesnumeric,outFORE.seasonal,'k--','LineWidth',lwd)
         if hasDateAxis
