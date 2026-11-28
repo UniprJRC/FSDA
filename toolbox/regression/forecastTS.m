@@ -1447,8 +1447,13 @@ if plots==1 || plots==2
     SizeAxesNum = 14;
 
     % slightly increase the range of the time series axis values
-    mine = min(y(:));
-    maxe = max(y(:));
+    % Ignore missing responses when setting the plot limits.
+    plotY=y(isfinite(y));
+    if isempty(plotY)
+        plotY=yhat(1:n);
+    end
+    mine = min(plotY(:));
+    maxe = max(plotY(:));
     deltay = (maxe-mine)*0.1;
     yaxlim = [mine - deltay ; maxe + deltay];
 
@@ -1529,6 +1534,16 @@ if  plots==2
         datetick('x','mmm-yy');
         xline(n05)
         title('(Time varying) seasonal')
+        ylim(ylimits-const)
+        xlim(xlimits)
+    end
+
+    if length(outFORE.Xexpl)>1
+        nexttile
+        plot(datesnumeric,outFORE.Xexpl,'k--','LineWidth',lwd)
+        datetick('x','mmm-yy');
+        xline(n05)
+        title('Explanatory-variable contribution')
         ylim(ylimits-const)
         xlim(xlimits)
     end
