@@ -677,6 +677,9 @@ function [out, varargout] = LTSts(y,varargin)
 %                       trend a Bonferroni bound is applied to the conditional
 %                       Wald p-value in out.B.
 %            out.y    = response vector y.
+%      out.rowTimes = timetable RowTimes, present only when the input is a
+%                     timetable. Related routines can use these values to
+%                     retain the original time axis.
 %            out.X    = data matrix X containing trend, seasonal, expl
 %                       (with autoregressive component) and
 %                       lshift, if the polynomial-trend model is linear or
@@ -3902,6 +3905,10 @@ out.weights=weights;
 
 % Store response
 out.y=yin;
+if isTT
+    % Preserve timetable times so forecastTS can continue the time axis.
+    out.rowTimes=rowTimes(:);
+end
 
 if options.yxsave == true
     if trendHPYN

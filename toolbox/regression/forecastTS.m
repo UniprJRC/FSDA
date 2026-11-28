@@ -194,6 +194,8 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               components (except trend) we impose the sum to zero
 %               constraint in the period 1:Tround where
 %               Tround=length(y)-mod(length(y),s);
+%               When outEST contains RowTimes from a timetable, both plots
+%               use those times and the corresponding forecast times.
 %                 Example - 'plots',1
 %                 Data Types - double
 %
@@ -212,8 +214,9 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               if models.s=4 (that is the data are quarterly) and the first
 %               observation starts in the second quarter or year 2014, then
 %               StartData=[2014,2]. The information in option StartDate
-%               will be used to create in the output the dates inside the
-%               time series object.
+%               will be used to create output dates when outEST does not
+%               contain RowTimes from a timetable. Timetable RowTimes take
+%               precedence over this option.
 %                 Example - 'StartDate',[2016,3]
 %                 Data Types - double
 %
@@ -270,7 +273,14 @@ function [outFORE] = forecastTS(outEST,varargin)
 %                   the method used to extend the fitted trend. Present
 %                   only when model.trend='HP'.
 %               outFORE.datesnumeric = vector of length (length(y)+nfore)
-%                   containing the dates in numeric format.
+%                   containing serial dates for datetime inputs, elapsed
+%                   seconds for duration RowTimes, or time indexes when
+%                   calendar times are unavailable.
+%               outFORE.dates = vector of length (length(y)+nfore)
+%                   containing the timetable RowTimes, including the
+%                   extrapolated forecast times, when outEST was fitted to
+%                   a timetable. Otherwise it contains the dates implied by
+%                   StartDate or the numeric time indexes.
 %               outFORE.X= data matrix X containing trend, seasonal, expl and
 %                       lshift, if the model is linear or linearized
 %                       version of $\eta(x_i, \beta)$ if the model is non
@@ -1349,8 +1359,65 @@ if ~isempty(FileNameOutput)
     dlmwrite(FileNameOutput,yhatwithbands,'delimiter','\t','precision','%.12f')
 end
 
-% label the x axis using appropriate dates
-if ~isempty(StartDate)
+% Label the x axis using timetable RowTimes, StartDate, or time indexes.
+hasDateAxis=false;
+if isfield(outEST,'rowTimes') && ~isempty(outEST.rowTimes)
+    observedTimes=outEST.rowTimes(:);
+    if numel(observedTimes)~=n
+        error('FSDA:forecastTS:InvalidRowTimes', ...
+            'outEST.rowTimes must have the same length as outEST.y.')
+    end
+
+    if isdatetime(observedTimes)
+        lastTime=observedTimes(end);
+        if n>=2
+            previousTime=observedTimes(end-1);
+            monthStep=12*(year(lastTime)-year(previousTime))+ ...
+                month(lastTime)-month(previousTime);
+            nextPreviousDay=previousTime+caldays(1);
+            nextLastDay=lastTime+caldays(1);
+            previousIsMonthEnd=year(nextPreviousDay)~=year(previousTime) || ...
+                month(nextPreviousDay)~=month(previousTime);
+            lastIsMonthEnd=year(nextLastDay)~=year(lastTime) || ...
+                month(nextLastDay)~=month(lastTime);
+            monthlyStep=monthStep>0 && ...
+                (day(previousTime)==day(lastTime) || ...
+                (previousIsMonthEnd && lastIsMonthEnd));
+            if monthlyStep
+                futureTimes=lastTime+calmonths(monthStep*(1:nfore)');
+            else
+                timeStep=lastTime-previousTime;
+                futureTimes=lastTime+timeStep.*(1:nfore)';
+            end
+        elseif s==52
+            futureTimes=lastTime+calweeks((1:nfore)');
+        elseif s==12
+            futureTimes=lastTime+calmonths((1:nfore)');
+        elseif s==4
+            futureTimes=lastTime+calmonths(3*(1:nfore)');
+        else
+            error('FSDA:forecastTS:CannotInferDateStep', ...
+                ['At least two timetable RowTimes are required to infer ' ...
+                'the forecast time step.'])
+        end
+        dates=[observedTimes; futureTimes];
+        datesnumeric=datenum(dates);
+        hasDateAxis=true;
+    elseif isduration(observedTimes)
+        if n<2
+            error('FSDA:forecastTS:CannotInferDateStep', ...
+                ['At least two timetable RowTimes are required to infer ' ...
+                'the forecast time step.'])
+        end
+        timeStep=observedTimes(end)-observedTimes(end-1);
+        futureTimes=observedTimes(end)+timeStep.*(1:nfore)';
+        dates=[observedTimes; futureTimes];
+        datesnumeric=seconds(dates);
+    else
+        error('FSDA:forecastTS:InvalidRowTimes', ...
+            'outEST.rowTimes must contain datetime or duration values.')
+    end
+elseif ~isempty(StartDate)
     IniYear=StartDate(1);
     FinalYear=IniYear+ceil(T/s);
     [years, months] = meshgrid(IniYear:FinalYear, 1:12/s:12);
@@ -1358,11 +1425,15 @@ if ~isempty(StartDate)
     months=months(1:T);
     % Convert date and time to serial date number
     datesnumeric=datenum(years(:), months(:), 1);
+    dates=datetime(datesnumeric,'ConvertFrom','datenum');
+    hasDateAxis=true;
 else
     datesnumeric=(1:T)';
+    dates=datesnumeric;
 end
 
-% Raw numbers associated with the dates on the x axis
+% Store both the date values and the numeric coordinates used for plotting.
+outFORE.dates=dates;
 outFORE.datesnumeric=datesnumeric;
 
 % Store linearized version of \eta(X,\hat \beta)
@@ -1471,7 +1542,7 @@ if plots==1 || plots==2
     % plot(datesnumeric,outFORE.trend+outFORE.lshift+outFORE.X,'color','m')
 
     plot(datesnumeric(n+1:n+nfore),confband(n+1:end,:),'Color',clr(3),'LineStyle',syb{3},'LineWidth',2);
-    if ~isempty(StartDate)
+    if hasDateAxis
         datetick('x','mmm-yy');
         if ~verLessThanFS('8.4')
             set(gca,'XTickLabelRotation',90);
@@ -1511,7 +1582,9 @@ if  plots==2
     % plot(datesnumeric, yall, 'b','LineWidth',lwd)
     plot(datesnumeric,outFORE.signal,'k--','LineWidth',lwd)
     plot(datesnumeric,outFORE.confband,'r--','LineWidth',lwd)
-    datetick('x','mmm-yy');
+    if hasDateAxis
+        datetick('x','mmm-yy');
+    end
     xline(n05)
     title('Real and fitted values')
     ax=axis;
@@ -1522,7 +1595,9 @@ if  plots==2
     nexttile
     % Time series decomposition
     plot(datesnumeric,outFORE.trend,'k--','LineWidth',lwd)
-    datetick('x','mmm-yy');
+    if hasDateAxis
+        datetick('x','mmm-yy');
+    end
     xline(n05)
     title('Trend')
     ylim(ylimits)
@@ -1531,7 +1606,9 @@ if  plots==2
     if ~isempty(outFORE.seasonal)
         nexttile
         plot(datesnumeric,outFORE.seasonal,'k--','LineWidth',lwd)
-        datetick('x','mmm-yy');
+        if hasDateAxis
+            datetick('x','mmm-yy');
+        end
         xline(n05)
         title('(Time varying) seasonal')
         ylim(ylimits-const)
@@ -1541,7 +1618,9 @@ if  plots==2
     if length(outFORE.Xexpl)>1
         nexttile
         plot(datesnumeric,outFORE.Xexpl,'k--','LineWidth',lwd)
-        datetick('x','mmm-yy');
+        if hasDateAxis
+            datetick('x','mmm-yy');
+        end
         xline(n05)
         title('Explanatory-variable contribution')
         ylim(ylimits-const)
@@ -1551,7 +1630,9 @@ if  plots==2
     if length(outFORE.XAR)>1
         nexttile
         plot(datesnumeric,outFORE.XAR,'k--','LineWidth',lwd)
-        datetick('x','mmm-yy');
+        if hasDateAxis
+            datetick('x','mmm-yy');
+        end
         xline(n05)
         title('Autoregressive component')
         ylim(ylimits-const)
@@ -1561,7 +1642,9 @@ if  plots==2
     if length(outFORE.lshift)>1
         nexttile
         plot(datesnumeric,outFORE.lshift,'k--','LineWidth',lwd)
-        datetick('x','mmm-yy');
+        if hasDateAxis
+            datetick('x','mmm-yy');
+        end
         xline(n05)
         title('Level shift component')
         ylim(ylimits-const)
