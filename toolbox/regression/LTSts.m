@@ -4122,6 +4122,10 @@ if coder.target('MATLAB')
 
     if plotComponents
         comp=out.components;
+        fixedSeasonalBars=seasonal>0 && T>=s && ...
+            ~seasonalPenaltyActive && seasonalTimeOrder==0;
+        seasonalBarsEnabled=seasonal>0;
+        seasonalPanelIndex=0;
         componentPanelData=cell(1,1);
         componentPanelData{1}=[yin(:) comp.fitted(:)];
         componentPanelNames=cell(1,1);
@@ -4137,6 +4141,7 @@ if coder.target('MATLAB')
             componentPanelData{end+1}=comp.seasonal(:);
             componentPanelNames{end+1}={'Seasonal'};
             componentPanelTitles{end+1}='Seasonal component';
+            seasonalPanelIndex=numel(componentPanelTitles);
         end
         if nAR>0
             componentPanelData{end+1}=comp.autoregressive;
@@ -4173,30 +4178,100 @@ if coder.target('MATLAB')
             hold(ax,'on')
             Ypanel=componentPanelData{ipanel};
             panelNames=componentPanelNames{ipanel};
-            for icol=1:size(Ypanel,2)
-                if ipanel==1 && icol==1
-                    plot(ax,componentTime,Ypanel(:,icol), ...
-                        'Color',[0 0 0],'LineWidth',1.2);
-                elseif ipanel==1 && icol==2
-                    plot(ax,componentTime,Ypanel(:,icol), ...
-                        'Color',[0 0.35 0.8],'LineStyle','--', ...
-                        'LineWidth',1.4);
+            if seasonalBarsEnabled && ipanel==seasonalPanelIndex
+                % Use one bar per seasonal phase for a fixed profile, and
+                % one bar per observation for an evolving profile. A
+                % continuous colormap assigns the same color to each phase.
+                hasCalendarMonths=s==12 && isTT && isdatetime(rowTimes);
+                seasonColors=parula(s);
+                if fixedSeasonalBars
+                    if hasCalendarMonths
+                        monthLabels={'Jan','Feb','Mar','Apr','May','Jun', ...
+                            'Jul','Aug','Sep','Oct','Nov','Dec'};
+                    elseif s==12
+                        monthLabels=arrayfun(@(im)sprintf('Month %d',im), ...
+                            1:s,'UniformOutput',false);
+                    end
+                    monthProfile=Ypanel(1:s,1);
+                    if hasCalendarMonths
+                        % The model's seasonal cycle starts at the first row
+                        % of the timetable; reorder it to calendar months.
+                        phaseMonths=mod(month(rowTimes(1))-1+(0:s-1),12)+1;
+                        calendarProfile=zeros(s,1);
+                        calendarProfile(phaseMonths)=monthProfile;
+                        monthProfile=calendarProfile;
+                    end
+                    seasonalBars=bar(ax,1:s,monthProfile,0.8);
+                    seasonalBars.FaceColor='flat';
+                    seasonalBars.CData=seasonColors;
+                    seasonalBars.EdgeColor=[0.35 0.35 0.35];
+                    plot(ax,[0.5 s+0.5],[0 0],'k-','LineWidth',0.8);
+                    if s==12
+                        set(ax,'XTick',1:s,'XTickLabel',monthLabels, ...
+                            'XLim',[0.5 s+0.5]);
+                    else
+                        seasonTick=unique([1:4:s,s]);
+                        set(ax,'XTick',seasonTick,'XTickLabel', ...
+                            arrayfun(@num2str,seasonTick, ...
+                            'UniformOutput',false),'XLim',[0.5 s+0.5]);
+                    end
                 else
-                    plot(ax,componentTime,Ypanel(:,icol), ...
-                        'LineWidth',1.1);
+                    if hasCalendarMonths
+                        % Keep a calendar month's color fixed across years.
+                        seasonIndex=month(rowTimes(:));
+                    else
+                        seasonIndex=mod((0:T-1)',s)+1;
+                    end
+                    seasonalBars=bar(ax,componentTime,Ypanel(:,1),0.8);
+                    seasonalBars.FaceColor='flat';
+                    seasonalBars.CData=seasonIndex;
+                    seasonalBars.CDataMapping='scaled';
+                    seasonalBars.EdgeColor='none';
+                    colormap(ax,seasonColors);
+                    set(ax,'CLim',[0.5 s+0.5]);
+                    plot(ax,componentTime([1 end]),[0 0],'k-', ...
+                        'LineWidth',0.8);
+                end
+            else
+                for icol=1:size(Ypanel,2)
+                    if ipanel==1 && icol==1
+                        plot(ax,componentTime,Ypanel(:,icol), ...
+                            'Color',[0 0 0],'LineWidth',1.2);
+                    elseif ipanel==1 && icol==2
+                        plot(ax,componentTime,Ypanel(:,icol), ...
+                            'Color',[0 0.35 0.8],'LineStyle','--', ...
+                            'LineWidth',1.4);
+                    else
+                        plot(ax,componentTime,Ypanel(:,icol), ...
+                            'LineWidth',1.1);
+                    end
                 end
             end
-            if isTT
+            if isTT && ~(fixedSeasonalBars && ...
+                    ipanel==seasonalPanelIndex)
                 % Label each component panel with actual timetable times.
                 xticks(ax,componentTime(timeTickIndex));
             end
-            title(ax,componentPanelTitles{ipanel},'Interpreter','none');
             if ipanel==1
-                ylabel(ax,'Series value');
+                ylabel(ax,'Observed/fitted');
+            elseif strcmp(componentPanelTitles{ipanel}, ...
+                    'Trend (including level)')
+                ylabel(ax,'Trend + level');
+            elseif ipanel==seasonalPanelIndex
+                ylabel(ax,'Seasonal');
+            elseif strcmp(componentPanelTitles{ipanel}, ...
+                    'Autoregressive contributions')
+                ylabel(ax,'AR effects');
+            elseif strcmp(componentPanelTitles{ipanel}, ...
+                    'Explanatory-variable contributions')
+                ylabel(ax,'X effects');
+            elseif strcmp(componentPanelTitles{ipanel}, ...
+                    'Level-shift contribution')
+                ylabel(ax,'Level shift');
             elseif ipanel==nComponentPanels
                 ylabel(ax,'Residual');
             else
-                ylabel(ax,'Contribution');
+                ylabel(ax,componentPanelTitles{ipanel},'Interpreter','none');
             end
             grid(ax,'on')
             box(ax,'on')
@@ -4207,7 +4282,13 @@ if coder.target('MATLAB')
                     'Explanatory-variable contributions')
                 legend(ax,panelNames,'Location','best','Interpreter','none');
             end
-            if ipanel==nComponentPanels
+            if fixedSeasonalBars && ipanel==seasonalPanelIndex
+                if s==12
+                    xlabel(ax,'Month');
+                else
+                    xlabel(ax,'Seasonal phase');
+                end
+            elseif ipanel==nComponentPanels
                 xlabel(ax,'Time');
             end
         end
