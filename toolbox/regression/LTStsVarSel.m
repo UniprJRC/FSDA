@@ -52,7 +52,12 @@ function [reduced_est, reduced_model, msgstr] = LTStsVarSel(y,varargin)
 %                       trend = 1 implies linear trend with intercept,
 %                       trend = 2 implies quadratic trend,
 %                       trend = 3 implies cubic trend.
-%                       Admissible values for trend are, 0, 1, 2 and 3.
+%                       Alternatively, trend='HP' specifies the
+%                       Hodrick-Prescott trend. The HP trend is retained
+%                       during selection because it has no polynomial
+%                       trend coefficients to remove.
+%               model.lambdaHP = positive scalar or empty. For an HP trend,
+%                       the default is 1600*(model.s/4)^4, as in LTSts.
 %                       In the paper RPRH to denote the order of the trend,
 %                       symbol A is used. If this field is not present into
 %                       input structure model, model.trend=2 is used.
@@ -519,6 +524,42 @@ function [reduced_est, reduced_model, msgstr] = LTStsVarSel(y,varargin)
     disp(reducedModel)
 %}
 
+%{
+    %% Variable selection with the HP trend kept fixed as a model choice.
+    % The selector tests and reduces the finite-dimensional seasonal and
+    % explanatory terms while retaining the HP trend specification.
+    rng(1)
+    T=120;
+    t=(1:T)';
+    modelSIM=struct;
+    modelSIM.trend='HP';
+    modelSIM.lambdaHP=1600;
+    modelSIM.trendb=5+0.2*t+0.01*t.^2+3*sin(2*pi*t/T);
+    modelSIM.s=12;
+    modelSIM.seasonal=2;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',2, ...
+        'evolution','polynomial','degree',1);
+    modelSIM.seasonalb=[8 -4 3 2 0.08];
+    modelSIM.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    overmodel=struct;
+    overmodel.trend='HP';
+    overmodel.lambdaHP=1600;
+    overmodel.s=12;
+    overmodel.seasonal=3;
+    overmodel.seasonality=struct('type','harmonic','harmonics',3, ...
+        'evolution','polynomial','degree',1);
+    overmodel.X=[];
+    overmodel.lshift=0;
+    overmodel.ARp=0;
+    overmodel.ARtentout=[];
+    [selectedModel,reducedModel]=LTStsVarSel(outSIM.y, ...
+        'model',overmodel,'nsamp',100,'plots',0,'msg',0);
+    disp(selectedModel.trend)
+    disp(reducedModel)
+%}
+
 %% Beginning of code
 
 % Input parameters checking
@@ -532,6 +573,7 @@ end
 % Set up defaults for the over-parametrized model
 modeldef          = struct;
 modeldef.trend    = 2;        % quadratic trend
+modeldef.lambdaHP = [];
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = 303;      % three harmonics growing cubically (B=3, G=3)
 modeldef.seasonalType = 'harmonic';
@@ -584,6 +626,13 @@ seasonalitySpec=aux.resolveLTStsSeasonality(model);
 model.seasonal=seasonalitySpec.legacyCode;
 model.seasonalType=seasonalitySpec.type;
 model.seasonalTimeOrder=seasonalitySpec.timeOrder;
+trendSpec=aux.resolveLTStsTrend(model);
+if trendSpec.isHP
+    model.lambdaHP=trendSpec.lambda;
+    trendLabel='HP';
+else
+    trendLabel=num2str(trendSpec.order);
+end
 
 thPval = options.thPval;
 plots  = options.plots;
@@ -635,9 +684,9 @@ out_LTSts = LTSts(y,'model',model,'nsamp',nsamp,'h',h1,...
 if plots
     a=gcf;
     if isfield(model,'X')
-        title(a.Children(end),['trend =' num2str(model.trend) ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months , X = ' num2str(size(model.X,2)) ]);
+        title(a.Children(end),['trend =' trendLabel ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months , X = ' num2str(size(model.X,2)) ]);
     else
-        title(a.Children(end),['trend =' num2str(model.trend) ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months']);
+        title(a.Children(end),['trend =' trendLabel ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months']);
     end
 end
 
@@ -671,12 +720,20 @@ while AllPvalSig == 0
     % this case AllPvalSig will become equal to 1
 
     seasonalitySpec=aux.resolveLTStsSeasonality(model);
+    trendSpec=aux.resolveLTStsTrend(model);
+    if trendSpec.isHP
+        trendLabel='HP';
+    else
+        trendLabel=num2str(trendSpec.order);
+    end
     rownam=out_LTSts.Btable.Properties.RowNames;
     seqp=1:length(rownam);
 
     % Position of the last element of the trend component
     posLastTrend=max(seqp(contains(rownam,'b_trend')));
-    if posLastTrend>1
+    if trendSpec.isHP
+        LastTrendPval=0;
+    elseif posLastTrend>1
         LastTrendPval=out_LTSts.Btable{posLastTrend,'pval'};
     else
         LastTrendPval=0;
@@ -848,7 +905,7 @@ while AllPvalSig == 0
 
         if plots==1
             a=gcf;
-            title(a.Children(end),{['trend = ' num2str(model.trend) ...
+            title(a.Children(end),{['trend = ' trendLabel ...
                 ', seas = ' num2str(model.seasonal) ...
                 ' every ' num2str(model.s) ...
                 ' months', ', LS = ' num2str(posLS), ...

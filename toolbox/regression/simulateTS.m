@@ -18,7 +18,12 @@ function [out] = simulateTS(T,varargin)
 %      model :  model type. Structure. A structure that specifies the model
 %               used to simulate the time series. The structure contains
 %               the following fields:
-%               model.trend = scalar (order of the trend component).
+%               model.trend = scalar (order of the trend component), empty,
+%                       or 'HP'. Numeric orders are from 0 to 3. For an HP
+%                       trend, model.trendb may be a T-vector containing
+%                       the supplied trend profile, or [level slope] for
+%                       an affine profile. The default affine profile is
+%                       used when trendb is empty.
 %                       trend = 1 implies linear trend with intercept,
 %                       trend = 2 implies quadratic trend, etc.
 %                       If this field is empty, the simulated time series
@@ -29,9 +34,13 @@ function [out] = simulateTS(T,varargin)
 %                       and model.trendb=[3.2 2] generate a linear trend
 %                       of the kind 3.2+2*t.
 %                       If this field is an empty double, the simulated time
-%                       series will not contain a trend. The default value
-%                       of model.trendb is [0 1], that is a slope equal to 1
-%                       and intercept equal to 0.
+%                       series will not contain a numeric polynomial trend.
+%                       For an HP trend, an empty trendb uses [0 1] as its
+%                       affine starting profile.
+%               model.lambdaHP = positive scalar or empty. For an HP trend,
+%                       the default is 1600*(model.s/4)^4, as in LTSts.
+%                       The simulator uses the supplied trend profile
+%                       directly; lambdaHP is stored for fit/forecast parity.
 %               model.s = scalar greater than zero which specifies the
 %                       length of the seasonal period. For monthly
 %                       data (default) s=12, for quarterly data s=4, ...
@@ -541,6 +550,28 @@ function [out] = simulateTS(T,varargin)
     outSIM=simulateTS(T,'model',model,'plots',1);
 %}
 
+%{
+    %% Simulate a supplied HP trend profile with seasonal effects.
+    % trendb is a T-vector containing the true trend profile for this
+    % simulation. The HP smoothing parameter is retained in model metadata.
+    rng(1)
+    T=120;
+    s=12;
+    t=(1:T)';
+    model=struct;
+    model.trend='HP';
+    model.lambdaHP=1600;
+    model.trendb=5+0.2*t+0.015*t.^2+4*sin(2*pi*t/T);
+    model.s=s;
+    model.seasonal=1;
+    model.seasonality=struct('type','dummy','evolution','polynomial', ...
+        'degree',1);
+    model.seasonalb=[8 -3 5 -7 2 4 -4 6 -5 3 -2 ...
+        0.8 -0.3 0.5 -0.7 0.2 0.4 -0.4 0.6 -0.5 0.3 -0.2];
+    model.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',model,'plots',1);
+%}
+
 %% Beginning of code
 
 % seq is the vector that will contain linear time trend.
@@ -555,6 +586,7 @@ end
 modeldef          = struct;
 modeldef.trend    = 1;        % linear trend with intercept
 modeldef.trendb   = [0;1];    % coefficients for the trend
+modeldef.lambdaHP = [];       % HP smoothing parameter
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = [];       % no seasonal component
 modeldef.seasonalType = 'harmonic';
@@ -654,6 +686,7 @@ model.seasonalTimeOrder=seasonalitySpec.timeOrder;
 trend    = model.trend;       % get kind of trend
 trendb   = model.trendb;      % coefficients for trend
 s        = model.s;           % get periodicity of time series
+trendSpec=aux.resolveLTStsTrend(model);
 seasonal = seasonalitySpec.legacyCode; % resolved legacy harmonic code
 seasonalb= model.seasonalb;   % coefficients for seasonal component
 X        = model.X;
@@ -679,25 +712,32 @@ end
 
 %% checks on the trend component
 if ~isempty(trend)
-    if nocheck == false
-
-        if isempty(intersect(trend,0:3))
-            error('FSDA:LTSts:WrongInput','Trend must assume the following values: 0  1  2 or 3')
+    if trendSpec.isHP
+        if isempty(trendb)
+            trendb=[0;1];
         end
-
-        if isempty(trendb) && ~isempty(trend)
-            disp('Warning: option trend has not been specified but the beta coefficients for the trend have been specified')
-            error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        if isvector(trendb) && numel(trendb)==T
+            yhattrend=trendb(:);
+        elseif isvector(trendb) && numel(trendb)==2
+            yhattrend=Seq(:,1:2)*trendb(:);
+        else
+            error('FSDA:simulateTS:WrongInput', ...
+                ['For an HP trend, model.trendb must contain either a ' ...
+                'T-element trend profile or [level slope].'])
         end
-    end
-    if length(trendb)~=trend+1
-        disp('Warning: trend order does not match with the length of the beta coefficients supplied for trend')
-        disp('For example: trend order equal to 0 must have just one beta coefficient.')
-        disp('For example: trend order equal to 1 must have two beta coefficients.')
-        disp('...')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        model.trendb=trendb;
+        model.lambdaHP=trendSpec.lambda;
     else
-        Xtrend = Seq(:,1:trend+1);
+        if isempty(trendb)
+            error('FSDA:simulateTS:WrongInput', ...
+                'Specify trendb when a numeric trend order is supplied.')
+        end
+        if numel(trendb)~=trendSpec.order+1
+            error('FSDA:simulateTS:WrongInput', ...
+                'The trend order does not match the length of trendb.')
+        end
+        Xtrend = Seq(:,1:trendSpec.order+1);
+        yhattrend=Xtrend*trendb(:);
     end
 else
     % Controls on the trend component
@@ -708,6 +748,7 @@ else
 
     Xtrend=Seq(:,1);
     trendb=0;
+    yhattrend=zeros(T,1);
 end
 
 %% checks on the explanatory variables
@@ -984,7 +1025,9 @@ end
 % - level shift,
 % - beta=[trendb(:); seasonalb_linpart(:); Xb(:); seasonalb_nonlinpart(:); lshiftb(:)];
 
-yhattrend = Xtrend * trendb(:);
+if ~trendSpec.isHP && ~isempty(trend)
+    yhattrend = Xtrend * trendb(:);
+end
 
 if seasonal > 0
     yhatseaso = Xseaso * seasonalb_linpart(:);
