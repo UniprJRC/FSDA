@@ -86,6 +86,10 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               model.trend = scalar (order of the trend component).
 %                       trend = 1 implies linear trend with intercept,
 %                       trend = 2 implies quadratic trend, etc.
+%                       Alternatively, trend='HP' uses the fitted HP trend
+%                       in outEST and extends its last slope linearly.
+%               model.lambdaHP = positive scalar or empty. For an HP trend,
+%                       the fitted lambda in outEST.hp is used when empty.
 %                       If this field is empty the simulated time series
 %                       will not contain a trend. The default value
 %                       of model.trend is 1.
@@ -242,6 +246,8 @@ function [outFORE] = forecastTS(outEST,varargin)
 %                   are given below.
 %                outFORE.trend = vector of length (length(y)+nfore) containing
 %                   estimated trend (TR) in sample and out of sample.
+%                   For model.trend='HP', the fitted HP profile is extended
+%                   using its final slope.
 %                   If this component is not present, it is equal to 0.
 %                outFORE.seasonal = vector of length (length(y)+nfore) containing
 %                   estimated seasonal component (SE) in sample and out of sample.
@@ -260,6 +266,9 @@ function [outFORE] = forecastTS(outEST,varargin)
 %                   forecasts. The confidence level of the bands is
 %                   specified in input parameter conflev. Note that the
 %                   first length(y) rows of this matrix are equal to NaN.
+%                outFORE.hp = HP forecast metadata, including lambda and
+%                   the method used to extend the fitted trend. Present
+%                   only when model.trend='HP'.
 %               outFORE.datesnumeric = vector of length (length(y)+nfore)
 %                   containing the dates in numeric format.
 %               outFORE.X= data matrix X containing trend, seasonal, expl and
@@ -662,6 +671,44 @@ function [outFORE] = forecastTS(outEST,varargin)
     disp(forecastTable)
 %}
 
+%{
+    %% Forecast a fitted HP trend and display values and confidence limits.
+    rng(1)
+    T=120;
+    s=12;
+    t=(1:T)';
+    modelSIM=struct;
+    modelSIM.trend='HP';
+    modelSIM.lambdaHP=1600;
+    modelSIM.trendb=4+0.18*t+0.012*t.^2+3*sin(2*pi*t/T);
+    modelSIM.s=s;
+    modelSIM.seasonal=1;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    modelSIM.seasonalb=[8 -4; 7 -3; 6 -2; 5 -1; 4 0; 3 1; ...
+        2 2; 3 1; 4 0; 5 -1];
+    modelSIM.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    modelFIT=struct;
+    modelFIT.trend='HP';
+    modelFIT.s=s;
+    modelFIT.seasonal=1;
+    modelFIT.seasonality=modelSIM.seasonality;
+    modelFIT.lshift=0;
+    modelFIT.X=[];
+    outEST=LTSts(outSIM.y,'model',modelFIT,'nsamp',200, ...
+        'plots',0,'msg',0);
+    nfore=12;
+    outFORE=forecastTS(outEST,'model',modelFIT,'nfore',nfore, ...
+        'plots',1);
+    forecastRows=(T+1):(T+nfore);
+    forecastTable=table((1:nfore)',outFORE.signal(forecastRows), ...
+        outFORE.confband(forecastRows,1),outFORE.confband(forecastRows,2), ...
+        'VariableNames',{'Horizon','Forecast','LowerLimit','UpperLimit'});
+    disp(forecastTable)
+%}
+
 %% Beginning of code
 
 if nargin<1
@@ -671,6 +718,7 @@ end
 % Set up values for default model
 modeldef          = struct;
 modeldef.trend    = 1;
+modeldef.lambdaHP = [];
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = [];
 modeldef.seasonalType = 'harmonic';
@@ -765,7 +813,27 @@ model.seasonalType=seasonalitySpec.type;
 model.seasonalTimeOrder=seasonalitySpec.timeOrder;
 
 % Get model parameters
-trend    = model.trend;       % get kind of trend
+trendSpec=aux.resolveLTStsTrend(model);
+trendHPYN=trendSpec.isHP;
+if trendHPYN && isfield(outEST,'hp') && isfield(outEST.hp,'lambda')
+    lambdaInModel=[];
+    if isfield(options.model,'lambdaHP')
+        lambdaInModel=options.model.lambdaHP;
+    end
+    if isempty(lambdaInModel)
+        trendSpec.lambda=outEST.hp.lambda;
+    elseif abs(lambdaInModel-outEST.hp.lambda)> ...
+            10*eps(max(abs([lambdaInModel outEST.hp.lambda])))
+        error('FSDA:forecastTS:InconsistentHPLambda', ...
+            'model.lambdaHP must match the value used to fit outEST.')
+    end
+end
+if trendHPYN
+    trend=0;
+    model.lambdaHP=trendSpec.lambda;
+else
+    trend=trendSpec.order;
+end
 s        = model.s;           % get periodicity of time series
 seasonal = seasonalitySpec.legacyCode; % resolved legacy harmonic code
 
@@ -788,10 +856,26 @@ one   = ones(T,1);
 % procedure
 Seq = [one seq seq.^2 seq.^3];
 
-% Define matrix which contains linear quadratic of cubic trend
-Xtrend = Seq(:,1:trend+1);
-
-ntrend = size(Xtrend,2);
+% Define the polynomial trend design, or retain the estimated HP profile.
+if trendHPYN
+    Xtrend=zeros(T,0);
+    ntrend=0;
+    if ~isfield(outEST,'trend') || numel(outEST.trend)~=n
+        error('FSDA:forecastTS:MissingHPTrend', ...
+            'An HP fit must provide outEST.trend with one value per observation.')
+    end
+    hpTrendHist=outEST.trend(:);
+    if n>=2
+        hpSlope=hpTrendHist(end)-hpTrendHist(end-1);
+    else
+        hpSlope=0;
+    end
+    hpTrendForecast=[hpTrendHist; hpTrendHist(end)+(1:nfore)'*hpSlope];
+else
+    Xtrend=Seq(:,1:trend+1);
+    ntrend=size(Xtrend,2);
+    hpTrendForecast=[];
+end
 
 % Seasonal component
 seasonalPenaltyActive=seasonalitySpec.enabled && ...
@@ -1128,7 +1212,23 @@ if ~isempty(conflev)
         end
 
         Jfit=J(fitUnits,:);
-        dataCrossProduct=Jfit'*Jfit;
+        if trendHPYN
+            % Profile the HP trend out of the coefficient information, as
+            % LTSts does when it fits the HP trend and seasonal penalty
+            % jointly.
+            Dtrend=diff(speye(n),2,1);
+            Wtrend=sparse(fitUnits,fitUnits, ...
+                ones(numel(fitUnits),1),n,n);
+            trendNormal=Wtrend+trendSpec.lambda*(Dtrend'*Dtrend);
+            embeddedJ=zeros(n,size(Jfit,2));
+            embeddedJ(fitUnits,:)=Jfit;
+            projectedJ=trendNormal\embeddedJ;
+            profiledJ=Jfit-projectedJ(fitUnits,:);
+            dataCrossProduct=Jfit'*profiledJ;
+            dataCrossProduct=(dataCrossProduct+dataCrossProduct')/2;
+        else
+            dataCrossProduct=Jfit'*Jfit;
+        end
         Dseason=diff(speye(nYearsHist), ...
             seasonalitySpec.differenceOrder,1);
         seasonalPenalty=seasonalitySpec.lambda* ...
@@ -1140,12 +1240,25 @@ if ~isempty(conflev)
         normalMatrix=dataCrossProduct+penaltyMatrix;
         normalMatrix=(normalMatrix+normalMatrix')/2;
 
-        effectiveDF=trace(normalMatrix\dataCrossProduct);
-        forecastDfe=length(fitUnits)-effectiveDF;
+        normalInverse=normalMatrix\eye(size(normalMatrix,1));
+        effectiveDF=trace(normalInverse*dataCrossProduct);
+        if trendHPYN && isfield(outEST,'dfe') && ~isempty(outEST.dfe)
+            forecastDfe=outEST.dfe;
+        else
+            forecastDfe=length(fitUnits)-effectiveDF;
+            if trendHPYN
+                forecastDfe=forecastDfe-2;
+            end
+        end
         futureJ=J(n+1:n+nfore,:);
-        inverseTimesFutureJ=normalMatrix\futureJ';
-        fittedInlierPerturbations=Jfit*inverseTimesFutureJ;
-        forecastVariance=sum(fittedInlierPerturbations.^2,1)';
+        if trendHPYN
+            forecastVariance=diag(futureJ*normalInverse* ...
+                dataCrossProduct*normalInverse*futureJ');
+        else
+            inverseTimesFutureJ=normalInverse*futureJ';
+            fittedInlierPerturbations=Jfit*inverseTimesFutureJ;
+            forecastVariance=sum(fittedInlierPerturbations.^2,1)';
+        end
     elseif isfield(outEST,'dfe') && ~isempty(outEST.dfe)
         forecastDfe=outEST.dfe;
     else
@@ -1163,10 +1276,20 @@ if ~isempty(conflev)
 
     quant=tinv(1-(1-conflev)/2,forecastDfe);
     for i=n+1:n+nfore
+        hpProcessVariance=0;
+        if trendHPYN
+            horizon=i-n;
+            hpProcessVariance=outEST.scale^2/trendSpec.lambda* ...
+                horizon*(horizon+1)*(2*horizon+1)/6;
+        end
         if reconstructPenalizedVariance
-            se=quant*outEST.scale*sqrt(max(forecastVariance(i-n),0));
+            forecastMeanVariance=outEST.scale^2* ...
+                max(forecastVariance(i-n),0);
+            se=quant*sqrt(forecastMeanVariance+hpProcessVariance);
         else
-            se=quant*outEST.scale*sqrt(J(i,:)*invXX*(J(i,:)'));
+            forecastMeanVariance=outEST.scale^2* ...
+                max(J(i,:)*invXX*(J(i,:)'),0);
+            se=quant*sqrt(forecastMeanVariance+hpProcessVariance);
         end
         confband(i,1)=yhat(i)-se;
         confband(i,2)=yhat(i)+se;
@@ -1181,6 +1304,10 @@ outFORE.X=yhatX;
 outFORE.lshift=yhatlshift;
 outFORE.XAR=yhatXAR;
 outFORE.Xexpl=yhatXexpl;
+if trendHPYN
+    outFORE.hp=struct('lambda',trendSpec.lambda, ...
+        'forecastMethod','linear-extension-of-final-HP-slope');
+end
 if strcmp(seasonalitySpec.type,'none')
     seasonalEvolutionOutput='none';
 else
@@ -1265,7 +1392,7 @@ if dispresults
                 seasonalLabels{ilab}=sprintf('b_seas_y%d_c%d',iy,ib);
             end
         end
-        lab=[b_trend(1:trend+1); seasonalLabels];
+        lab=[b_trend(1:ntrend); seasonalLabels];
     elseif seasonalitySpec.isDummy && seasonal>0
         seasonalLabels=cell(nseaso,1);
         for ig=0:seasonalitySpec.timeOrder
@@ -1274,15 +1401,15 @@ if dispresults
                 seasonalLabels{ilab}=sprintf('b_seas_c%d_g%d',ic,ig);
             end
         end
-        lab=[b_trend(1:trend+1); seasonalLabels];
+        lab=[b_trend(1:ntrend); seasonalLabels];
     elseif seasonal>0
         if 2*seasonal==s
-            lab=[b_trend(1:trend+1); b_seaso];
+            lab=[b_trend(1:ntrend); b_seaso];
         else
-            lab=[b_trend(1:trend+1); b_seaso(1:2*seasonal)];
+            lab=[b_trend(1:ntrend); b_seaso(1:2*seasonal)];
         end
     else
-        lab=b_trend(1:trend+1);
+        lab=b_trend(1:ntrend);
     end
 
     if nexpl>0
@@ -1430,8 +1557,12 @@ end
 
     function [yhat,yhattrend,yhatseaso,yhatX,yhatlshift]=lik(beta0)
 
-        yhattrend=Xtrend(bsb,:)*beta0(1:trend+1);
-        npar=trend+1;
+        if trendHPYN
+            yhattrend=hpTrendForecast(bsb);
+        else
+            yhattrend=Xtrend(bsb,:)*beta0(1:ntrend);
+        end
+        npar=ntrend;
 
         if nseaso>0
             yhatseaso=Xseaso(bsb,:)*beta0(npar+1:npar+nseaso);
