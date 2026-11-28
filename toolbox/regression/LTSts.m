@@ -4152,7 +4152,8 @@ if coder.target('MATLAB')
 
         nComponentPanels=numel(componentPanelTitles);
         if isTT
-            componentTime=rowTimes;
+            componentTime=rowTimes(:);
+            timeTickIndex=unique(round(linspace(1,T,min(T,7))));
         else
             componentTime=(1:T)';
         end
@@ -4177,6 +4178,10 @@ if coder.target('MATLAB')
                     plot(ax,componentTime,Ypanel(:,icol), ...
                         'LineWidth',1.1);
                 end
+            end
+            if isTT
+                % Label each component panel with actual timetable times.
+                xticks(ax,componentTime(timeTickIndex));
             end
             title(ax,componentPanelTitles{ipanel},'Interpreter','none');
             if ipanel==1
