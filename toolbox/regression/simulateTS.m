@@ -191,20 +191,12 @@ function [out] = simulateTS(T,varargin)
 %                               model.signal2noiseratio=1;
 %
 %       plots : Plots on the screen. Scalar.
-%               If plots == 1, a six panel plot appears on the screen.
-%               Top left panel contains the simulated time series y.
-%               y=TR+SE+X+LS+I of the first simulated time series.
-%               Top central panel contains the signal component (that is,
-%               trend + seasonal + explanatory variables + level shift = TR
-%               + SE + LS + X).
-%               Top right panel contains the trend component (TR).
-%               Bottom left panel contains the (time varying) seasonal
-%               component (SE).
-%               Bottom central panel contains the level shift component
-%               (LS).
-%               Bottom right panel contains the explanatory variable component
-%               (X) if it is present, otherwise, it contains the irregular
-%               (I) component of the first simulation.
+%               If plots == 1, a panel plot appears with the simulated
+%               series, its deterministic signal, and each nonzero trend,
+%               seasonal, level-shift, explanatory-variable, and irregular
+%               component. Components with zero contribution are omitted.
+%               The irregular component is shown even when explanatory
+%               variables are present.
 %               The default value of plot is 0, that is no plot is shown on
 %               the screen.
 %                 Example - 'plots',1
@@ -223,6 +215,14 @@ function [out] = simulateTS(T,varargin)
 %               time series object.
 %                 Example - 'StartDate',[2016,3]
 %                 Data Types - double
+%
+%   RowTimes : Observation times for the simulated series. Vector of length
+%               T containing datetime, duration, or numeric values. When
+%               supplied, these values are used on all plots and returned
+%               in out.rowTimes. RowTimes and StartDate cannot be used
+%               together. The simulated values in out.y remain numeric.
+%                 Example - 'RowTimes',datetime(2016,1,1)+calmonths(0:T-1)
+%                 Data Types - datetime, duration, or double
 %
 %      nocheck: Check input arguments. Boolean. If nocheck is true, no
 %               check is performed on supplied input. Otherwise (default),
@@ -277,6 +277,8 @@ function [out] = simulateTS(T,varargin)
 %                   irregular component tends to 0.
 %                out.model = structure. The model used to simulate the time
 %                   series.
+%                out.rowTimes = the supplied RowTimes vector; empty when
+%                   RowTimes is not supplied.
 %
 % See also LTSts, wedgeplot
 %
@@ -608,11 +610,12 @@ nocheck           = false;
 plots             = 0;
 FileNameOutput    = '';
 StartDate         = '';
+RowTimes          = [];
 
 options=struct('model',modeldef,...
     'nocheck',nocheck,'plots',plots,...
     'FileNameOutput',FileNameOutput,...
-    'StartDate',StartDate,'samescale',true);
+    'StartDate',StartDate,'RowTimes',RowTimes,'samescale',true);
 
 
 %% User options
@@ -644,7 +647,16 @@ if ~isempty(UserOptions)
     plots           = options.plots;
     FileNameOutput  = options.FileNameOutput;
     StartDate       = options.StartDate;
+    RowTimes        = options.RowTimes;
     samescale       = options.samescale;
+end
+
+if ~isempty(RowTimes)
+    RowTimes=aux.validateRowTimes(RowTimes,T,'simulateTS');
+    if ~isempty(StartDate)
+        error('FSDA:simulateTS:ConflictingTimeOptions', ...
+            'Use RowTimes or StartDate, not both.')
+    end
 end
 
 % Default values for the optional parameters are set in structure 'options'.
@@ -1196,6 +1208,7 @@ out.X=yhatX;
 out.lshift=yhatlshift;
 out.irregular=irregular;
 out.model = model;
+out.rowTimes=[];
 
 % Write to file the simulated data
 if ~isempty(FileNameOutput)
@@ -1203,7 +1216,10 @@ if ~isempty(FileNameOutput)
 end
 
 % label the x axis using appropriate dates.
-if ~isempty(StartDate)
+if ~isempty(RowTimes)
+    datesnumeric=RowTimes;
+    out.rowTimes=RowTimes;
+elseif ~isempty(StartDate)
     IniYear=StartDate(1);
     FinalYear=IniYear+ceil(T/s);
     [years, months] = meshgrid(IniYear:FinalYear, 1:12/s:12);
@@ -1233,7 +1249,7 @@ if plots==1
     end
 
     % Minimum value for xlim.
-    if isempty(StartDate)
+    if isempty(RowTimes) && isempty(StartDate)
         minxlim=1;
         maxxlim=T;
     else
@@ -1241,111 +1257,82 @@ if plots==1
         maxxlim=max(datesnumeric);
     end
 
-    % Time series + fitted values.
-    sb1 = subplot(2,3,1);
-    plot(datesnumeric,y(:,1));
-    if samescale
-        ylim([minV,maxV]);
-    end
-    title({'Final simulated data',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+    % Decide which components have a nonzero contribution in the simulation.
+    hasTrend=any(yhattrend(:)~=0);
+    hasSeasonal=any(yhatseaso(:)~=0);
+    hasLevelShift=any(yhatlshift(:)~=0);
+    hasExplanatory=any(yhatX(:)~=0);
+    hasSignal=any(signal(:)~=0);
+    irregularPlot=y(:,1)-signal(:);
+    hasIrregular=any(irregularPlot(:)~=0);
+
+    panelValues={y(:,1)};
+    panelTitles={'Final simulated data'};
+    if hasSignal
+        signalComponents={};
+        if hasTrend
+            signalComponents{end+1}='TR';
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb2 = subplot(2,3,2);
-    plot(datesnumeric,signal);
-    if samescale
-        ylim([minV,maxV]);
-    end
-
-    title({'TR+SE+LS+X',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if hasSeasonal
+            signalComponents{end+1}='SE';
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb3 = subplot(2,3,3);
-    plot(datesnumeric,yhattrend);
-    if samescale
-        ylim([minV,maxV]);
-    end
-
-    title({'Trend (TR)',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if hasLevelShift
+            signalComponents{end+1}='LS';
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb4 = subplot(2,3,4);
-    plot(datesnumeric,yhatseaso);
-    if samescale
-        ylim([minV,maxV]);
-    end
-    xlim([minxlim,maxxlim]);
-    if isdatetime(datesnumeric)
-        datetick('x','mmm-yy','keepticks');
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if hasExplanatory
+            signalComponents{end+1}='X';
         end
+        panelValues{end+1}=signal(:);
+        panelTitles{end+1}=['Signal (' strjoin(signalComponents,'+') ')'];
+    end
+    if hasTrend
+        panelValues{end+1}=yhattrend(:);
+        panelTitles{end+1}='Trend (TR)';
+    end
+    if hasSeasonal
+        panelValues{end+1}=yhatseaso(:);
+        panelTitles{end+1}='Seasonal (SE)';
+    end
+    if hasLevelShift
+        panelValues{end+1}=yhatlshift(:);
+        panelTitles{end+1}='Level shift (LS)';
+    end
+    if hasExplanatory
+        panelValues{end+1}=yhatX(:);
+        panelTitles{end+1}='Explanatory variables (X)';
+    end
+    if hasIrregular
+        panelValues{end+1}=irregularPlot(:);
+        panelTitles{end+1}='Irregular (I)';
     end
 
-    title({'Seasonal (SE)',''},'interpreter','none','FontSize',FontSize+2);
-
-    sb5 = subplot(2,3,5);
-    plot(datesnumeric,yhatlshift);
-    if samescale
-        ylim([minV,maxV]);
-    end
-
-    title({'Level shift (LS)',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
-        end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb6 = subplot(2,3,6);
-    if yhatX~=0
-        plot(datesnumeric,yhatX);
+    nPlotPanels=numel(panelTitles);
+    nPlotColumns=ceil(sqrt(nPlotPanels));
+    nPlotRows=ceil(nPlotPanels/nPlotColumns);
+    for ipanel=1:nPlotPanels
+        ax=subplot(nPlotRows,nPlotColumns,ipanel);
+        plot(ax,datesnumeric,panelValues{ipanel});
         if samescale
-            ylim([minV,maxV]);
+            ylim(ax,[minV,maxV]);
         end
-        xlim([minxlim,maxxlim]);
-
-        %  xlim([minxlim,T]);
-        title({'Explanatory variables (X)',''},'interpreter','none','FontSize',FontSize+2);
-    else
-        plot(datesnumeric,y(:,1)-signal);
-        if samescale
-            ylim([minV,maxV]);
+        title(ax,panelTitles{ipanel},'Interpreter','none', ...
+            'FontSize',FontSize+2);
+        xlim(ax,[minxlim,maxxlim]);
+        if ~isempty(StartDate) && isempty(RowTimes)
+            if ~verLessThanFS('8.4')
+                set(ax,'XTickLabelRotation',90);
+            end
+            datetick(ax,'x','mmm-yy','keepticks');
+        elseif isdatetime(datesnumeric) && ~isempty(RowTimes)
+            if ~verLessThanFS('8.4')
+                set(ax,'XTickLabelRotation',90);
+            end
         end
-        xlim([minxlim,maxxlim]);
-
-        title({'Irregular (I)',''},'interpreter','none','FontSize',FontSize+2);
-    end
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if ~vlt15
+            set(ax,'FontSize',SizeAxesNum,'Box','on','BoxStyle','full');
+        else
+            set(ax,'FontSize',SizeAxesNum,'Box','on');
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    if ~vlt15
-        set([sb1 , sb2, sb3, sb4, sb5, sb6] ,'FontSize',SizeAxesNum,'Box','on','BoxStyle','full');
-    else
-        set([sb1 , sb2, sb3, sb4, sb5, sb6] ,'FontSize',SizeAxesNum,'Box','on');
     end
 
 end
@@ -1390,3 +1377,4 @@ end
 
 
 %FScategory:REG-Regression
+
