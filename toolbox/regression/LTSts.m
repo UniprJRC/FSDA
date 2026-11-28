@@ -4122,8 +4122,15 @@ if coder.target('MATLAB')
 
     if plotComponents
         comp=out.components;
+        if seasonalDummy
+            seasonalIsTimeVarying=seasonalTimeOrder>0;
+        else
+            % For harmonics, time variation is encoded in varampl; the
+            % legacy seasonalTimeOrder default does not imply evolution.
+            seasonalIsTimeVarying=varampl>0;
+        end
         fixedSeasonalBars=seasonal>0 && T>=s && ...
-            ~seasonalPenaltyActive && seasonalTimeOrder==0;
+            ~seasonalPenaltyActive && ~seasonalIsTimeVarying;
         seasonalBarsEnabled=seasonal>0;
         seasonalPanelIndex=0;
         componentPanelData=cell(1,1);
@@ -4166,8 +4173,17 @@ if coder.target('MATLAB')
         if isTT
             componentTime=rowTimes(:);
             timeTickIndex=unique(round(linspace(1,T,min(T,7))));
+            if T>1
+                firstTimeStep=componentTime(2)-componentTime(1);
+                lastTimeStep=componentTime(end)-componentTime(end-1);
+                componentTimeLimits=[componentTime(1)-firstTimeStep/2; ...
+                    componentTime(end)+lastTimeStep/2];
+            else
+                componentTimeLimits=componentTime([1 end]);
+            end
         else
             componentTime=(1:T)';
+            componentTimeLimits=[0.5 T+0.5];
         end
 
         figure('Name','LTSts estimated components', ...
@@ -4192,6 +4208,16 @@ if coder.target('MATLAB')
                         monthLabels=arrayfun(@(im)sprintf('Month %d',im), ...
                             1:s,'UniformOutput',false);
                     end
+                    if s==52
+                        phaseLabels=arrayfun(@(iw)sprintf('w%d',iw), ...
+                            1:s,'UniformOutput',false);
+                    elseif s==4
+                        phaseLabels=arrayfun(@(iq)sprintf('Q%d',iq), ...
+                            1:s,'UniformOutput',false);
+                    elseif s~=12 && s<=52
+                        phaseLabels=arrayfun(@(ip)sprintf('Season %d',ip), ...
+                            1:s,'UniformOutput',false);
+                    end
                     monthProfile=Ypanel(1:s,1);
                     if hasCalendarMonths
                         % The model's seasonal cycle starts at the first row
@@ -4209,10 +4235,13 @@ if coder.target('MATLAB')
                     if s==12
                         set(ax,'XTick',1:s,'XTickLabel',monthLabels, ...
                             'XLim',[0.5 s+0.5]);
+                    elseif s<=52
+                        set(ax,'XTick',1:s,'XTickLabel',phaseLabels, ...
+                            'XLim',[0.5 s+0.5]);
                     else
-                        seasonTick=unique([1:4:s,s]);
+                        seasonTick=unique([1:ceil(s/52):s,s]);
                         set(ax,'XTick',seasonTick,'XTickLabel', ...
-                            arrayfun(@num2str,seasonTick, ...
+                            arrayfun(@(ip)sprintf('S%d',ip),seasonTick, ...
                             'UniformOutput',false),'XLim',[0.5 s+0.5]);
                     end
                 else
@@ -4246,6 +4275,10 @@ if coder.target('MATLAB')
                             'LineWidth',1.1);
                     end
                 end
+            end
+            if ~(fixedSeasonalBars && ipanel==seasonalPanelIndex)
+                % Use identical time limits for the line and bar panels.
+                xlim(ax,componentTimeLimits);
             end
             if isTT && ~(fixedSeasonalBars && ...
                     ipanel==seasonalPanelIndex)
@@ -4285,6 +4318,10 @@ if coder.target('MATLAB')
             if fixedSeasonalBars && ipanel==seasonalPanelIndex
                 if s==12
                     xlabel(ax,'Month');
+                elseif s==52
+                    xlabel(ax,'Week');
+                elseif s==4
+                    xlabel(ax,'Quarter');
                 else
                     xlabel(ax,'Seasonal phase');
                 end
