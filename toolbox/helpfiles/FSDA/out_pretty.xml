@@ -1,38 +1,705 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no" ?><mscript xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd"><version>26.1</version><release>2026a</release><date>2026-11-15</date><cell style="overview"><count>1</count><cellOutputTarget>1</cellOutputTarget></cell><cell><count>2</count><steptitle>Ex1</steptitle><mcode>rng(1)
-n = 300;
-Y1 = Kentrnd(n, 200, 80, [1 0 0], [0 0 1]);
-Y2 = Kentrnd(n,  10,  3, [0 1 0], [0 0 1]);
-[~,~,~,k1,b1,r1,dq1] = KentMstep(Y1, ones(n,1));
-[~,~,~,k2,b2,r2,dq2] = KentMstep(Y2, ones(n,1));
-kappa = [k1; k2]; beta = [b1; b2];
-[ko, bo] = restrKent(kappa, beta, [r1; r2], [dq1; dq2], [n; n], 5);
-disp(array2table([kappa ko beta bo beta./kappa bo./ko], 'VariableNames', ...
-{'kappa','kappaRestr','beta','betaRestr','shape','shapeRestr'}))
-fprintf('Ratio between restricted kappas: %.4f\n', max(ko)/min(ko));</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
-n = 300;
-Y1 = Kentrnd(n, 200, 80, [1 0 0], [0 0 1]);
-Y2 = Kentrnd(n,  10,  3, [0 1 0], [0 0 1]);
-[~,~,~,k1,b1,r1,dq1] = KentMstep(Y1, ones(n,1));
-[~,~,~,k2,b2,r2,dq2] = KentMstep(Y2, ones(n,1));
-kappa = [k1; k2]; beta = [b1; b2];
-[ko, bo] = restrKent(kappa, beta, [r1; r2], [dq1; dq2], [n; n], 5);
-disp(array2table([kappa ko beta bo beta./kappa bo./ko], <mwsh:strings xml:space="preserve">'VariableNames'</mwsh:strings>, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
-{<mwsh:strings xml:space="preserve">'kappa'</mwsh:strings>,<mwsh:strings xml:space="preserve">'kappaRestr'</mwsh:strings>,<mwsh:strings xml:space="preserve">'beta'</mwsh:strings>,<mwsh:strings xml:space="preserve">'betaRestr'</mwsh:strings>,<mwsh:strings xml:space="preserve">'shape'</mwsh:strings>,<mwsh:strings xml:space="preserve">'shapeRestr'</mwsh:strings>}))
-fprintf(<mwsh:strings xml:space="preserve">'Ratio between restricted kappas: %.4f\n'</mwsh:strings>, max(ko)/min(ko));</mwsh:code></mcode-xmlized><mcode-count>1</mcode-count><cellOutputTarget>2</cellOutputTarget><mcodeoutput class="codeoutput">    kappa     kappaRestr     beta     betaRestr     shape     shapeRestr
-    ______    __________    ______    _________    _______    __________
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?><mscript xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd"><version>26.2</version><release>2026b</release><date>2026-11-28</date><cell style="overview"><count>1</count><cellOutputTarget>1</cellOutputTarget></cell><cell><count>2</count><steptitle>Ex1</steptitle><mcode>close all
+rng('default')
+rng(1)
+model=struct;
+model.trend=1;
+model.seasonal=103;
+modelSIM=model;
+modelSIM.trendb=[0 0];
+modelSIM.seasonalb=40*[0.1 -0.5 0.2 -0.3 0.3 -0.1 0.222];
+modelSIM.signal2noiseratio=20;
+T=100;
+% Simulate
+outSIM=simulateTS(T,'model',modelSIM,'plots',1);
+ySIM=outSIM.y;
+% Estimate
+outEST=LTSts(ySIM,'model',model,'plots',1);
+% Forecast
+outFORE=forecastTS(outEST,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">close <mwsh:strings xml:space="preserve">all</mwsh:strings>
+rng(<mwsh:strings xml:space="preserve">'default'</mwsh:strings>)
+rng(1)
+model=struct;
+model.trend=1;
+model.seasonal=103;
+modelSIM=model;
+modelSIM.trendb=[0 0];
+modelSIM.seasonalb=40*[0.1 -0.5 0.2 -0.3 0.3 -0.1 0.222];
+modelSIM.signal2noiseratio=20;
+T=100;
+<mwsh:comments xml:space="preserve">% Simulate</mwsh:comments>
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelSIM,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+ySIM=outSIM.y;
+<mwsh:comments xml:space="preserve">% Estimate</mwsh:comments>
+outEST=LTSts(ySIM,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+<mwsh:comments xml:space="preserve">% Forecast</mwsh:comments>
+outFORE=forecastTS(outEST,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>1</mcode-count><cellOutputTarget>2</cellOutputTarget><img src="images\forecastTS_01.png"/><img src="images\forecastTS_02.png"/><img src="images\forecastTS_03.png"/></cell><cell><count>3</count><steptitle>Ex2</steptitle><mcode>close all
+rng(1)
+model=struct;
+model.trend=2;
+model.seasonal=3;
+modelSIM=model;
+modelSIM.trendb=[100 10 -0.05];
+modelSIM.seasonalb=400*[0.1 -0.5 0.2 -0.3 0.3 -0.1];
+modelSIM.signal2noiseratio=1;
+T=100;
+% Simulate
+outSIM=simulateTS(T,'model',modelSIM,'plots',1);
+ySIM=outSIM.y;
+% Estimate
+outEST=LTSts(ySIM,'model',model,'plots',1);
+% Forecast
+outFORE=forecastTS(outEST,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">close <mwsh:strings xml:space="preserve">all</mwsh:strings>
+rng(1)
+model=struct;
+model.trend=2;
+model.seasonal=3;
+modelSIM=model;
+modelSIM.trendb=[100 10 -0.05];
+modelSIM.seasonalb=400*[0.1 -0.5 0.2 -0.3 0.3 -0.1];
+modelSIM.signal2noiseratio=1;
+T=100;
+<mwsh:comments xml:space="preserve">% Simulate</mwsh:comments>
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelSIM,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+ySIM=outSIM.y;
+<mwsh:comments xml:space="preserve">% Estimate</mwsh:comments>
+outEST=LTSts(ySIM,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+<mwsh:comments xml:space="preserve">% Forecast</mwsh:comments>
+outFORE=forecastTS(outEST,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>2</mcode-count><cellOutputTarget>3</cellOutputTarget><img src="images\forecastTS_04.png"/><img src="images\forecastTS_05.png"/><img src="images\forecastTS_06.png"/></cell><cell><count>4</count><steptitle>ExExtra1</steptitle><mcode>close all
+rng(1)
+model=struct;
+model.trend=2;
+model.seasonal=2;
+model.lshift=30;
+modelSIM=model;
+modelSIM.trendb=[5,10,-3];
+modelSIM.seasonalb=100*[2 4 0.1 8];
+modelSIM.signal2noiseratio=20;
+modelSIM.lshiftb=10000;
+T=100;
+% Simulate
+outSIM=simulateTS(T,'model',modelSIM,'plots',1);
+ySIM=outSIM.y;
+% Estimate
+%  model.lshift=5:T-5 implies that LS is investigated from position
+% $5, 6, 7, ..., T-5$,
+model.lshift=5:T-5;
+outEST=LTSts(ySIM,'model',model,'plots',1,'msg',0);
+% Forecast
+outFORE=forecastTS(outEST,'model',model,'plots',1);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">close <mwsh:strings xml:space="preserve">all</mwsh:strings>
+rng(1)
+model=struct;
+model.trend=2;
+model.seasonal=2;
+model.lshift=30;
+modelSIM=model;
+modelSIM.trendb=[5,10,-3];
+modelSIM.seasonalb=100*[2 4 0.1 8];
+modelSIM.signal2noiseratio=20;
+modelSIM.lshiftb=10000;
+T=100;
+<mwsh:comments xml:space="preserve">% Simulate</mwsh:comments>
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelSIM,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+ySIM=outSIM.y;
+<mwsh:comments xml:space="preserve">% Estimate</mwsh:comments>
+<mwsh:comments xml:space="preserve">%  model.lshift=5:T-5 implies that LS is investigated from position</mwsh:comments>
+<mwsh:comments xml:space="preserve">% $5, 6, 7, ..., T-5$,</mwsh:comments>
+model.lshift=5:T-5;
+outEST=LTSts(ySIM,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1,<mwsh:strings xml:space="preserve">'msg'</mwsh:strings>,0);
+<mwsh:comments xml:space="preserve">% Forecast</mwsh:comments>
+outFORE=forecastTS(outEST,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);</mwsh:code></mcode-xmlized><mcode-count>3</mcode-count><cellOutputTarget>4</cellOutputTarget><img src="images\forecastTS_07.png"/><img src="images\forecastTS_08.png"/><img src="images\forecastTS_09.png"/></cell><cell><count>5</count><steptitle>ExExtra2</steptitle><text><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">1949 1950 1951 1952 1953 1954 1955 1956 1957 1958 1959 1960</mwsh:code></mcode-xmlized></text><mcode>y = [112  115  145  171  196  204  242  284  315  340  360  417   % Jan
+118  126  150  180  196  188  233  277  301  318  342  391    % Feb
+132  141  178  193  236  235  267  317  356  362  406  419    % Mar
+129  135  163  181  235  227  269  313  348  348  396  461    % Apr
+121  125  172  183  229  234  270  318  355  363  420  472    % May
+135  149  178  218  243  264  315  374  422  435  472  535    % Jun
+148  170  199  230  264  302  364  413  465  491  548  622    % Jul
+148  170  199  242  272  293  347  405  467  505  559  606    % Aug
+136  158  184  209  237  259  312  355  404  404  463  508    % Sep
+119  133  162  191  211  229  274  306  347  359  407  461    % Oct
+104  114  146  172  180  203  237  271  305  310  362  390    % Nov
+118  140  166  194  201  229  278  306  336  337  405  432 ]; % Dec
+y=y(:);
+% Contaminate the first 20 observations
+y(1:20)=y(1:20)+200;
+close all
+% Model with linear trend, three harmonics for seasonal component and
+% varying amplitude using a linear trend. Search for a level shift
+model=struct;
+model.trend=1;              % linear trend
+model.s=12;                 % monthly time series
+model.seasonal=103;         % three harmonics with linear time varying seasonality
+model.lshift=10:140;            % search for level shift
+out=LTSts(y,'model',model,'plots',1,'dispresults',true,'msg',0);
+% 3 years forecasts
+nfore=36;
+StartDate=[1949 1];
+conflev=0.999; % Wide confidence level for the forecast
+outFORE=forecastTS(out,'model',model,'nfore',nfore,'StartDate',StartDate,'conflev',conflev);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">y = [112  115  145  171  196  204  242  284  315  340  360  417   <mwsh:comments xml:space="preserve">% Jan</mwsh:comments>
+118  126  150  180  196  188  233  277  301  318  342  391    <mwsh:comments xml:space="preserve">% Feb</mwsh:comments>
+132  141  178  193  236  235  267  317  356  362  406  419    <mwsh:comments xml:space="preserve">% Mar</mwsh:comments>
+129  135  163  181  235  227  269  313  348  348  396  461    <mwsh:comments xml:space="preserve">% Apr</mwsh:comments>
+121  125  172  183  229  234  270  318  355  363  420  472    <mwsh:comments xml:space="preserve">% May</mwsh:comments>
+135  149  178  218  243  264  315  374  422  435  472  535    <mwsh:comments xml:space="preserve">% Jun</mwsh:comments>
+148  170  199  230  264  302  364  413  465  491  548  622    <mwsh:comments xml:space="preserve">% Jul</mwsh:comments>
+148  170  199  242  272  293  347  405  467  505  559  606    <mwsh:comments xml:space="preserve">% Aug</mwsh:comments>
+136  158  184  209  237  259  312  355  404  404  463  508    <mwsh:comments xml:space="preserve">% Sep</mwsh:comments>
+119  133  162  191  211  229  274  306  347  359  407  461    <mwsh:comments xml:space="preserve">% Oct</mwsh:comments>
+104  114  146  172  180  203  237  271  305  310  362  390    <mwsh:comments xml:space="preserve">% Nov</mwsh:comments>
+118  140  166  194  201  229  278  306  336  337  405  432 ]; <mwsh:comments xml:space="preserve">% Dec</mwsh:comments>
+y=y(:);
+<mwsh:comments xml:space="preserve">% Contaminate the first 20 observations</mwsh:comments>
+y(1:20)=y(1:20)+200;
+close <mwsh:strings xml:space="preserve">all</mwsh:strings>
+<mwsh:comments xml:space="preserve">% Model with linear trend, three harmonics for seasonal component and</mwsh:comments>
+<mwsh:comments xml:space="preserve">% varying amplitude using a linear trend. Search for a level shift</mwsh:comments>
+model=struct;
+model.trend=1;              <mwsh:comments xml:space="preserve">% linear trend</mwsh:comments>
+model.s=12;                 <mwsh:comments xml:space="preserve">% monthly time series</mwsh:comments>
+model.seasonal=103;         <mwsh:comments xml:space="preserve">% three harmonics with linear time varying seasonality</mwsh:comments>
+model.lshift=10:140;            <mwsh:comments xml:space="preserve">% search for level shift</mwsh:comments>
+out=LTSts(y,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1,<mwsh:strings xml:space="preserve">'dispresults'</mwsh:strings>,true,<mwsh:strings xml:space="preserve">'msg'</mwsh:strings>,0);
+<mwsh:comments xml:space="preserve">% 3 years forecasts</mwsh:comments>
+nfore=36;
+StartDate=[1949 1];
+conflev=0.999; <mwsh:comments xml:space="preserve">% Wide confidence level for the forecast</mwsh:comments>
+outFORE=forecastTS(out,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'nfore'</mwsh:strings>,nfore,<mwsh:strings xml:space="preserve">'StartDate'</mwsh:strings>,StartDate,<mwsh:strings xml:space="preserve">'conflev'</mwsh:strings>,conflev);</mwsh:code></mcode-xmlized><mcode-count>4</mcode-count><cellOutputTarget>5</cellOutputTarget><mcodeoutput class="codeoutput">                  Coeff        SE          t           pval    
+                _________    _______    ________    ___________
 
-    179.71      76.627      70.256     29.957      0.39094     0.39094  
-    9.6444      15.325      3.0328     4.8193      0.31447     0.31447  
+    b_trend1        301.9     3.3707      89.565    1.9432e-121
+    b_trend2       2.7697    0.03804      72.811    1.2536e-109
+    b_cos1       -0.94446      2.822    -0.33468        0.73839
+    b_sin1       -0.46559     1.3917    -0.33454         0.7385
+    b_cos2      -0.036471    0.11546    -0.31586         0.7526
+    b_sin2        0.55656     1.6636     0.33455        0.73849
+    b_cos3        0.22205    0.66425     0.33428        0.73869
+    b_sin3      -0.093486    0.28116     -0.3325        0.74003
+    b_varaml      0.58107     1.7666     0.32891        0.74273
+    b_lshift      -225.91     4.5415     -49.743     2.9417e-88
 
-Ratio between restricted kappas: 5.0000
-</mcodeoutput></cell><originalCode>&#xD;%% Ex1&#xD;rng(1)&#xD;
-n = 300;&#xD;
-Y1 = Kentrnd(n, 200, 80, [1 0 0], [0 0 1]);&#xD;
-Y2 = Kentrnd(n,  10,  3, [0 1 0], [0 0 1]);&#xD;
-[~,~,~,k1,b1,r1,dq1] = KentMstep(Y1, ones(n,1));&#xD;
-[~,~,~,k2,b2,r2,dq2] = KentMstep(Y2, ones(n,1));&#xD;
-kappa = [k1; k2]; beta = [b1; b2];&#xD;
-[ko, bo] = restrKent(kappa, beta, [r1; r2], [dq1; dq2], [n; n], 5);&#xD;
-disp(array2table([kappa ko beta bo beta./kappa bo./ko], 'VariableNames', ...&#xD;
-{'kappa','kappaRestr','beta','betaRestr','shape','shapeRestr'}))&#xD;
-fprintf('Ratio between restricted kappas: %.4f\n', max(ko)/min(ko));</originalCode></mscript>
+Level shift position t=21
+</mcodeoutput><img src="images\forecastTS_10.png"/><img src="images\forecastTS_11.png"/></cell><cell><count>6</count><steptitle>ExExtra3</steptitle><mcode>close all
+% In this example we estimate a model without the seasonal component
+%   1949 1950 1951 1952 1953 1954 1955 1956 1957 1958 1959 1960
+y = [112  115  145  171  196  204  242  284  315  340  360  417   % Jan
+118  126  150  180  196  188  233  277  301  318  342  391    % Feb
+132  141  178  193  236  235  267  317  356  362  406  419    % Mar
+129  135  163  181  235  227  269  313  348  348  396  461    % Apr
+121  125  172  183  229  234  270  318  355  363  420  472    % May
+135  149  178  218  243  264  315  374  422  435  472  535    % Jun
+148  170  199  230  264  302  364  413  465  491  548  622    % Jul
+148  170  199  242  272  293  347  405  467  505  559  606    % Aug
+136  158  184  209  237  259  312  355  404  404  463  508    % Sep
+119  133  162  191  211  229  274  306  347  359  407  461    % Oct
+104  114  146  172  180  203  237  271  305  310  362  390    % Nov
+118  140  166  194  201  229  278  306  336  337  405  432 ]; % Dec
+y=y(:);
+% Contaminate the first 20 observations
+y(1:20)=y(1:20)+200;
+% Model with linear trend and no seasonal component. Search for a level shift
+model=struct;
+model.trend=1;              % linear trend
+model.s=12;                 % monthly time series
+model.seasonal=0;          % no seasonal component
+model.lshift=10:(length(y)-10);            % search for level shift
+out=LTSts(y,'model',model,'plots',1,'dispresults',true,'msg',0);
+% 3 years forecasts
+nfore=36;
+StartDate=[1949 1];
+conflev=0.999; % Wide confidence level for the forecast
+outFORE=forecastTS(out,'model',model,'nfore',nfore,'StartDate',StartDate,'conflev',conflev);</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">close <mwsh:strings xml:space="preserve">all</mwsh:strings>
+<mwsh:comments xml:space="preserve">% In this example we estimate a model without the seasonal component</mwsh:comments>
+<mwsh:comments xml:space="preserve">%   1949 1950 1951 1952 1953 1954 1955 1956 1957 1958 1959 1960</mwsh:comments>
+y = [112  115  145  171  196  204  242  284  315  340  360  417   <mwsh:comments xml:space="preserve">% Jan</mwsh:comments>
+118  126  150  180  196  188  233  277  301  318  342  391    <mwsh:comments xml:space="preserve">% Feb</mwsh:comments>
+132  141  178  193  236  235  267  317  356  362  406  419    <mwsh:comments xml:space="preserve">% Mar</mwsh:comments>
+129  135  163  181  235  227  269  313  348  348  396  461    <mwsh:comments xml:space="preserve">% Apr</mwsh:comments>
+121  125  172  183  229  234  270  318  355  363  420  472    <mwsh:comments xml:space="preserve">% May</mwsh:comments>
+135  149  178  218  243  264  315  374  422  435  472  535    <mwsh:comments xml:space="preserve">% Jun</mwsh:comments>
+148  170  199  230  264  302  364  413  465  491  548  622    <mwsh:comments xml:space="preserve">% Jul</mwsh:comments>
+148  170  199  242  272  293  347  405  467  505  559  606    <mwsh:comments xml:space="preserve">% Aug</mwsh:comments>
+136  158  184  209  237  259  312  355  404  404  463  508    <mwsh:comments xml:space="preserve">% Sep</mwsh:comments>
+119  133  162  191  211  229  274  306  347  359  407  461    <mwsh:comments xml:space="preserve">% Oct</mwsh:comments>
+104  114  146  172  180  203  237  271  305  310  362  390    <mwsh:comments xml:space="preserve">% Nov</mwsh:comments>
+118  140  166  194  201  229  278  306  336  337  405  432 ]; <mwsh:comments xml:space="preserve">% Dec</mwsh:comments>
+y=y(:);
+<mwsh:comments xml:space="preserve">% Contaminate the first 20 observations</mwsh:comments>
+y(1:20)=y(1:20)+200;
+<mwsh:comments xml:space="preserve">% Model with linear trend and no seasonal component. Search for a level shift</mwsh:comments>
+model=struct;
+model.trend=1;              <mwsh:comments xml:space="preserve">% linear trend</mwsh:comments>
+model.s=12;                 <mwsh:comments xml:space="preserve">% monthly time series</mwsh:comments>
+model.seasonal=0;          <mwsh:comments xml:space="preserve">% no seasonal component</mwsh:comments>
+model.lshift=10:(length(y)-10);            <mwsh:comments xml:space="preserve">% search for level shift</mwsh:comments>
+out=LTSts(y,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1,<mwsh:strings xml:space="preserve">'dispresults'</mwsh:strings>,true,<mwsh:strings xml:space="preserve">'msg'</mwsh:strings>,0);
+<mwsh:comments xml:space="preserve">% 3 years forecasts</mwsh:comments>
+nfore=36;
+StartDate=[1949 1];
+conflev=0.999; <mwsh:comments xml:space="preserve">% Wide confidence level for the forecast</mwsh:comments>
+outFORE=forecastTS(out,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'nfore'</mwsh:strings>,nfore,<mwsh:strings xml:space="preserve">'StartDate'</mwsh:strings>,StartDate,<mwsh:strings xml:space="preserve">'conflev'</mwsh:strings>,conflev);</mwsh:code></mcode-xmlized><mcode-count>5</mcode-count><cellOutputTarget>6</cellOutputTarget><mcodeoutput class="codeoutput">                 Coeff        SE          t          pval   
+                _______    ________    _______    __________
+
+    b_trend1     307.43      7.2337       42.5    2.8696e-82
+    b_trend2     2.3919    0.087445     27.354    3.0083e-58
+    b_lshift    -214.71      9.7761    -21.963    2.3563e-47
+
+Level shift position t=21
+</mcodeoutput><img src="images\forecastTS_12.png"/><img src="images\forecastTS_13.png"/></cell><cell><count>7</count><steptitle>ExExtra6</steptitle><mcode>rng(1000)
+model=struct;
+model.trend=1;
+model.trendb=[5,1000];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=10;
+model.ARp=[1 2];
+model.ARb=[0.2 0.7];
+model.ARIMAX=true;
+T=100;
+out=simulateTS(T,'model',model,'plots',1);
+% Fit a model imposing linear trend, seasonal component and AR(2)
+y=out.y;
+nfore=20;
+Xall=1e+2*randn(T+nfore,1);
+X=Xall(1:T,:);
+model=struct;
+model.trend=1;
+model.seasonal=102;
+% No level shift
+model.lshift=0;
+% Add a non important expl. variable
+model.X=X;
+model.ARp=[1 2];
+out=LTSts(y,'model',model,'plots',1,'dispresults',true);
+% Note that in this case all the 120 values of Xall are supplied and
+% the number of forecasts is 20
+model.X=Xall;
+forecastTS(out,'model',model,'nfore',20)</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1000)
+model=struct;
+model.trend=1;
+model.trendb=[5,1000];
+model.seasonal=102;
+model.seasonalb=100*[2 4 0.1 8 0.001];
+model.signal2noiseratio=10;
+model.ARp=[1 2];
+model.ARb=[0.2 0.7];
+model.ARIMAX=true;
+T=100;
+out=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+<mwsh:comments xml:space="preserve">% Fit a model imposing linear trend, seasonal component and AR(2)</mwsh:comments>
+y=out.y;
+nfore=20;
+Xall=1e+2*randn(T+nfore,1);
+X=Xall(1:T,:);
+model=struct;
+model.trend=1;
+model.seasonal=102;
+<mwsh:comments xml:space="preserve">% No level shift</mwsh:comments>
+model.lshift=0;
+<mwsh:comments xml:space="preserve">% Add a non important expl. variable</mwsh:comments>
+model.X=X;
+model.ARp=[1 2];
+out=LTSts(y,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1,<mwsh:strings xml:space="preserve">'dispresults'</mwsh:strings>,true);
+<mwsh:comments xml:space="preserve">% Note that in this case all the 120 values of Xall are supplied and</mwsh:comments>
+<mwsh:comments xml:space="preserve">% the number of forecasts is 20</mwsh:comments>
+model.X=Xall;
+forecastTS(out,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,model,<mwsh:strings xml:space="preserve">'nfore'</mwsh:strings>,20)</mwsh:code></mcode-xmlized><mcode-count>6</mcode-count><cellOutputTarget>7</cellOutputTarget><mcodeoutput class="codeoutput">Iterative search of sigmaeps depending on the desired signal2noise ratio.
+After 1000 iterations, the value of signal2noise ratio closest to the desired one is 10.0005,
+obtained with sigmaeps = 107955.6243
+                  Coeff         SE           t           pval   
+                _________    _________    ________    __________
+
+    b_trend1       -16801        33939    -0.49503       0.62178
+    b_trend2       2117.5       953.27      2.2214      0.028835
+    b_cos1         -32427        21648     -1.4979       0.13766
+    b_sin1          51362        27551      1.8642      0.065548
+    b_cos2         6181.2        16773     0.36852       0.71335
+    b_sin2         -39328        22569     -1.7426      0.084824
+    b_auto 1      0.16847     0.064852      2.5978       0.01096
+    b_auto 2      0.64325     0.065699      9.7907    7.7762e-16
+    b_explX1       360.92       157.24      2.2954      0.024035
+    b_varaml    0.0016604    0.0088853     0.18687       0.85218
+
+
+ans = 
+
+  struct with fields:
+
+          signal: [120×1 double]
+           trend: [120×1 double]
+        seasonal: [120×1 double]
+               X: [100×10 double]
+          lshift: 0
+             XAR: 0
+           Xexpl: [120×1 double]
+     seasonality: [1×1 struct]
+        confband: [120×2 double]
+    datesnumeric: [120×1 double]
+
+</mcodeoutput><img src="images\forecastTS_14.png"/><img src="images\forecastTS_15.png"/><img src="images\forecastTS_16.png"/></cell><cell><count>8</count><steptitle>ExExtra9</steptitle><mcode>rng(1)
+T=120;
+s=12;
+nYears=T/s;
+modelSIM=struct;
+modelSIM.trend=1;
+modelSIM.trendb=[5 0.2];
+modelSIM.s=s;
+modelSIM.seasonal=1;
+modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+'evolution','penalized','lambda',10,'differenceOrder',2);
+modelSIM.seasonalb=[8+linspace(-2,2,nYears)' ...
+-4+linspace(1,-1,nYears)'];
+modelSIM.signal2noiseratio=20;
+outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+modelFIT=struct;
+modelFIT.trend=1;
+modelFIT.s=s;
+modelFIT.seasonal=1;
+modelFIT.seasonality=modelSIM.seasonality;
+modelFIT.lshift=0;
+modelFIT.X=[];
+outEST=LTSts(outSIM.y,'model',modelFIT,'nsamp',200, ...
+'plots',0,'msg',0);
+nfore=12;
+outFORE=forecastTS(outEST,'model',modelFIT,'nfore',nfore, ...
+'plots',1);
+forecastRows=(length(outSIM.y)+1):length(outFORE.signal);
+forecastValues=outFORE.signal(forecastRows);
+forecastLimits=outFORE.confband(forecastRows,:);
+forecastTable=table((1:nfore)',forecastValues, ...
+forecastLimits(:,1),forecastLimits(:,2), ...
+'VariableNames',{'Horizon','Forecast','LowerLimit','UpperLimit'});
+disp(forecastTable)</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+T=120;
+s=12;
+nYears=T/s;
+modelSIM=struct;
+modelSIM.trend=1;
+modelSIM.trendb=[5 0.2];
+modelSIM.s=s;
+modelSIM.seasonal=1;
+modelSIM.seasonality=struct(<mwsh:strings xml:space="preserve">'type'</mwsh:strings>,<mwsh:strings xml:space="preserve">'harmonic'</mwsh:strings>,<mwsh:strings xml:space="preserve">'harmonics'</mwsh:strings>,1, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'evolution'</mwsh:strings>,<mwsh:strings xml:space="preserve">'penalized'</mwsh:strings>,<mwsh:strings xml:space="preserve">'lambda'</mwsh:strings>,10,<mwsh:strings xml:space="preserve">'differenceOrder'</mwsh:strings>,2);
+modelSIM.seasonalb=[8+linspace(-2,2,nYears)' <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+-4+linspace(1,-1,nYears)'];
+modelSIM.signal2noiseratio=20;
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelSIM,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,0);
+modelFIT=struct;
+modelFIT.trend=1;
+modelFIT.s=s;
+modelFIT.seasonal=1;
+modelFIT.seasonality=modelSIM.seasonality;
+modelFIT.lshift=0;
+modelFIT.X=[];
+outEST=LTSts(outSIM.y,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelFIT,<mwsh:strings xml:space="preserve">'nsamp'</mwsh:strings>,200, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,0,<mwsh:strings xml:space="preserve">'msg'</mwsh:strings>,0);
+nfore=12;
+outFORE=forecastTS(outEST,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelFIT,<mwsh:strings xml:space="preserve">'nfore'</mwsh:strings>,nfore, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+forecastRows=(length(outSIM.y)+1):length(outFORE.signal);
+forecastValues=outFORE.signal(forecastRows);
+forecastLimits=outFORE.confband(forecastRows,:);
+forecastTable=table((1:nfore)',forecastValues, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+forecastLimits(:,1),forecastLimits(:,2), <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'VariableNames'</mwsh:strings>,{<mwsh:strings xml:space="preserve">'Horizon'</mwsh:strings>,<mwsh:strings xml:space="preserve">'Forecast'</mwsh:strings>,<mwsh:strings xml:space="preserve">'LowerLimit'</mwsh:strings>,<mwsh:strings xml:space="preserve">'UpperLimit'</mwsh:strings>});
+disp(forecastTable)</mwsh:code></mcode-xmlized><mcode-count>7</mcode-count><cellOutputTarget>8</cellOutputTarget><mcodeoutput class="codeoutput">    Horizon    Forecast    LowerLimit    UpperLimit
+    _______    ________    __________    __________
+
+       1        37.023       34.757         39.29  
+       2        31.853       29.576         34.13  
+       3        26.038       23.757        28.319  
+       4         21.19       18.899        23.482  
+       5        18.663       16.351        20.975  
+       6        19.188       16.856        21.521  
+       7         22.68       20.342        25.018  
+       8        28.256       25.934        30.579  
+       9        34.478        32.18        36.775  
+      10        39.732       37.449        42.015  
+      11        42.666       40.374        44.957  
+      12        42.547        40.23        44.863  
+
+</mcodeoutput><img src="images\forecastTS_17.png"/></cell><cell><count>9</count><steptitle>ExExtra10</steptitle><mcode>rng(1)
+T=120;
+s=12;
+t=(1:T)';
+modelSIM=struct;
+modelSIM.trend='HP';
+modelSIM.lambdaHP=1600;
+modelSIM.trendb=4+0.18*t+0.012*t.^2+3*sin(2*pi*t/T);
+modelSIM.s=s;
+modelSIM.seasonal=1;
+modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+'evolution','penalized','lambda',10,'differenceOrder',2);
+modelSIM.seasonalb=[8 -4; 7 -3; 6 -2; 5 -1; 4 0; 3 1; ...
+2 2; 3 1; 4 0; 5 -1];
+modelSIM.signal2noiseratio=20;
+outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+modelFIT=struct;
+modelFIT.trend='HP';
+modelFIT.s=s;
+modelFIT.seasonal=1;
+modelFIT.seasonality=modelSIM.seasonality;
+modelFIT.lshift=0;
+modelFIT.X=[];
+outEST=LTSts(outSIM.y,'model',modelFIT,'nsamp',200, ...
+'plots',0,'msg',0);
+nfore=12;
+outFORE=forecastTS(outEST,'model',modelFIT,'nfore',nfore, ...
+'plots',1);
+forecastRows=(T+1):(T+nfore);
+forecastTable=table((1:nfore)',outFORE.signal(forecastRows), ...
+outFORE.confband(forecastRows,1),outFORE.confband(forecastRows,2), ...
+'VariableNames',{'Horizon','Forecast','LowerLimit','UpperLimit'});
+disp(forecastTable)</mcode><mcode-xmlized><mwsh:code xmlns:mwsh="http://www.mathworks.com/namespace/mcode/v1/syntaxhighlight.dtd" xml:space="preserve">rng(1)
+T=120;
+s=12;
+t=(1:T)';
+modelSIM=struct;
+modelSIM.trend=<mwsh:strings xml:space="preserve">'HP'</mwsh:strings>;
+modelSIM.lambdaHP=1600;
+modelSIM.trendb=4+0.18*t+0.012*t.^2+3*sin(2*pi*t/T);
+modelSIM.s=s;
+modelSIM.seasonal=1;
+modelSIM.seasonality=struct(<mwsh:strings xml:space="preserve">'type'</mwsh:strings>,<mwsh:strings xml:space="preserve">'harmonic'</mwsh:strings>,<mwsh:strings xml:space="preserve">'harmonics'</mwsh:strings>,1, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'evolution'</mwsh:strings>,<mwsh:strings xml:space="preserve">'penalized'</mwsh:strings>,<mwsh:strings xml:space="preserve">'lambda'</mwsh:strings>,10,<mwsh:strings xml:space="preserve">'differenceOrder'</mwsh:strings>,2);
+modelSIM.seasonalb=[8 -4; 7 -3; 6 -2; 5 -1; 4 0; 3 1; <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+2 2; 3 1; 4 0; 5 -1];
+modelSIM.signal2noiseratio=20;
+outSIM=simulateTS(T,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelSIM,<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,0);
+modelFIT=struct;
+modelFIT.trend=<mwsh:strings xml:space="preserve">'HP'</mwsh:strings>;
+modelFIT.s=s;
+modelFIT.seasonal=1;
+modelFIT.seasonality=modelSIM.seasonality;
+modelFIT.lshift=0;
+modelFIT.X=[];
+outEST=LTSts(outSIM.y,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelFIT,<mwsh:strings xml:space="preserve">'nsamp'</mwsh:strings>,200, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,0,<mwsh:strings xml:space="preserve">'msg'</mwsh:strings>,0);
+nfore=12;
+outFORE=forecastTS(outEST,<mwsh:strings xml:space="preserve">'model'</mwsh:strings>,modelFIT,<mwsh:strings xml:space="preserve">'nfore'</mwsh:strings>,nfore, <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'plots'</mwsh:strings>,1);
+forecastRows=(T+1):(T+nfore);
+forecastTable=table((1:nfore)',outFORE.signal(forecastRows), <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+outFORE.confband(forecastRows,1),outFORE.confband(forecastRows,2), <mwsh:keywords xml:space="preserve">...</mwsh:keywords>
+<mwsh:strings xml:space="preserve">'VariableNames'</mwsh:strings>,{<mwsh:strings xml:space="preserve">'Horizon'</mwsh:strings>,<mwsh:strings xml:space="preserve">'Forecast'</mwsh:strings>,<mwsh:strings xml:space="preserve">'LowerLimit'</mwsh:strings>,<mwsh:strings xml:space="preserve">'UpperLimit'</mwsh:strings>});
+disp(forecastTable)</mwsh:code></mcode-xmlized><mcode-count>8</mcode-count><cellOutputTarget>9</cellOutputTarget><mcodeoutput class="codeoutput">    Horizon    Forecast    LowerLimit    UpperLimit
+    _______    ________    __________    __________
+
+       1        194.73       182.27        207.19  
+       2        198.92       186.46        211.38  
+       3        200.84       188.03        213.65  
+       4        200.61       187.45        213.77  
+       5        198.91       185.74        212.08  
+       6        196.82       183.98        209.67  
+       7        195.54       183.03        208.05  
+       8        196.02       183.49        208.55  
+       9        198.77       185.86        211.67  
+      10        203.67       190.39        216.95  
+      11        210.04       196.71        223.36  
+      12        216.79       203.75        229.83  
+
+</mcodeoutput><img src="images\forecastTS_18.png"/></cell><originalCode>&#xD;%% Ex1&#xD;close all&#xD;
+rng('default')&#xD;
+rng(1)&#xD;
+model=struct;&#xD;
+model.trend=1;&#xD;
+model.seasonal=103;&#xD;
+modelSIM=model;&#xD;
+modelSIM.trendb=[0 0];&#xD;
+modelSIM.seasonalb=40*[0.1 -0.5 0.2 -0.3 0.3 -0.1 0.222];&#xD;
+modelSIM.signal2noiseratio=20;&#xD;
+T=100;&#xD;
+% Simulate&#xD;
+outSIM=simulateTS(T,'model',modelSIM,'plots',1);&#xD;
+ySIM=outSIM.y;&#xD;
+% Estimate&#xD;
+outEST=LTSts(ySIM,'model',model,'plots',1);&#xD;
+% Forecast&#xD;
+outFORE=forecastTS(outEST,'model',model,'plots',1);&#xD;%% Ex2&#xD;close all&#xD;
+rng(1)&#xD;
+model=struct;&#xD;
+model.trend=2;&#xD;
+model.seasonal=3;&#xD;
+modelSIM=model;&#xD;
+modelSIM.trendb=[100 10 -0.05];&#xD;
+modelSIM.seasonalb=400*[0.1 -0.5 0.2 -0.3 0.3 -0.1];&#xD;
+modelSIM.signal2noiseratio=1;&#xD;
+T=100;&#xD;
+% Simulate&#xD;
+outSIM=simulateTS(T,'model',modelSIM,'plots',1);&#xD;
+ySIM=outSIM.y;&#xD;
+% Estimate&#xD;
+outEST=LTSts(ySIM,'model',model,'plots',1);&#xD;
+% Forecast&#xD;
+outFORE=forecastTS(outEST,'model',model,'plots',1);&#xD;%% ExExtra1&#xD;close all&#xD;
+rng(1)&#xD;
+model=struct;&#xD;
+model.trend=2;&#xD;
+model.seasonal=2;&#xD;
+model.lshift=30;&#xD;
+modelSIM=model;&#xD;
+modelSIM.trendb=[5,10,-3];&#xD;
+modelSIM.seasonalb=100*[2 4 0.1 8];&#xD;
+modelSIM.signal2noiseratio=20;&#xD;
+modelSIM.lshiftb=10000;&#xD;
+T=100;&#xD;
+% Simulate&#xD;
+outSIM=simulateTS(T,'model',modelSIM,'plots',1);&#xD;
+ySIM=outSIM.y;&#xD;
+% Estimate&#xD;
+%  model.lshift=5:T-5 implies that LS is investigated from position &#xD;
+% $5, 6, 7, ..., T-5$,&#xD;
+model.lshift=5:T-5;&#xD;
+outEST=LTSts(ySIM,'model',model,'plots',1,'msg',0);&#xD;
+% Forecast&#xD;
+outFORE=forecastTS(outEST,'model',model,'plots',1);&#xD;%% ExExtra2&#xD;%   1949 1950 1951 1952 1953 1954 1955 1956 1957 1958 1959 1960&#xD;
+y = [112  115  145  171  196  204  242  284  315  340  360  417   % Jan&#xD;
+118  126  150  180  196  188  233  277  301  318  342  391    % Feb&#xD;
+132  141  178  193  236  235  267  317  356  362  406  419    % Mar&#xD;
+129  135  163  181  235  227  269  313  348  348  396  461    % Apr&#xD;
+121  125  172  183  229  234  270  318  355  363  420  472    % May&#xD;
+135  149  178  218  243  264  315  374  422  435  472  535    % Jun&#xD;
+148  170  199  230  264  302  364  413  465  491  548  622    % Jul&#xD;
+148  170  199  242  272  293  347  405  467  505  559  606    % Aug&#xD;
+136  158  184  209  237  259  312  355  404  404  463  508    % Sep&#xD;
+119  133  162  191  211  229  274  306  347  359  407  461    % Oct&#xD;
+104  114  146  172  180  203  237  271  305  310  362  390    % Nov&#xD;
+118  140  166  194  201  229  278  306  336  337  405  432 ]; % Dec&#xD;
+y=y(:);&#xD;
+% Contaminate the first 20 observations&#xD;
+y(1:20)=y(1:20)+200;&#xD;
+close all&#xD;
+% Model with linear trend, three harmonics for seasonal component and&#xD;
+% varying amplitude using a linear trend. Search for a level shift&#xD;
+model=struct;&#xD;
+model.trend=1;              % linear trend&#xD;
+model.s=12;                 % monthly time series&#xD;
+model.seasonal=103;         % three harmonics with linear time varying seasonality&#xD;
+model.lshift=10:140;            % search for level shift&#xD;
+out=LTSts(y,'model',model,'plots',1,'dispresults',true,'msg',0);&#xD;
+% 3 years forecasts&#xD;
+nfore=36;&#xD;
+StartDate=[1949 1];&#xD;
+conflev=0.999; % Wide confidence level for the forecast&#xD;
+outFORE=forecastTS(out,'model',model,'nfore',nfore,'StartDate',StartDate,'conflev',conflev);&#xD;%% ExExtra3&#xD;close all&#xD;
+% In this example we estimate a model without the seasonal component&#xD;
+%   1949 1950 1951 1952 1953 1954 1955 1956 1957 1958 1959 1960&#xD;
+y = [112  115  145  171  196  204  242  284  315  340  360  417   % Jan&#xD;
+118  126  150  180  196  188  233  277  301  318  342  391    % Feb&#xD;
+132  141  178  193  236  235  267  317  356  362  406  419    % Mar&#xD;
+129  135  163  181  235  227  269  313  348  348  396  461    % Apr&#xD;
+121  125  172  183  229  234  270  318  355  363  420  472    % May&#xD;
+135  149  178  218  243  264  315  374  422  435  472  535    % Jun&#xD;
+148  170  199  230  264  302  364  413  465  491  548  622    % Jul&#xD;
+148  170  199  242  272  293  347  405  467  505  559  606    % Aug&#xD;
+136  158  184  209  237  259  312  355  404  404  463  508    % Sep&#xD;
+119  133  162  191  211  229  274  306  347  359  407  461    % Oct&#xD;
+104  114  146  172  180  203  237  271  305  310  362  390    % Nov&#xD;
+118  140  166  194  201  229  278  306  336  337  405  432 ]; % Dec&#xD;
+y=y(:);&#xD;
+% Contaminate the first 20 observations&#xD;
+y(1:20)=y(1:20)+200;&#xD;
+% Model with linear trend and no seasonal component. Search for a level shift&#xD;
+model=struct;&#xD;
+model.trend=1;              % linear trend&#xD;
+model.s=12;                 % monthly time series&#xD;
+model.seasonal=0;          % no seasonal component&#xD;
+model.lshift=10:(length(y)-10);            % search for level shift&#xD;
+out=LTSts(y,'model',model,'plots',1,'dispresults',true,'msg',0);&#xD;
+% 3 years forecasts&#xD;
+nfore=36;&#xD;
+StartDate=[1949 1];&#xD;
+conflev=0.999; % Wide confidence level for the forecast&#xD;
+outFORE=forecastTS(out,'model',model,'nfore',nfore,'StartDate',StartDate,'conflev',conflev);&#xD;%% ExExtra6&#xD;rng(1000)&#xD;
+model=struct;&#xD;
+model.trend=1;&#xD;
+model.trendb=[5,1000];&#xD;
+model.seasonal=102;&#xD;
+model.seasonalb=100*[2 4 0.1 8 0.001];&#xD;
+model.signal2noiseratio=10;&#xD;
+model.ARp=[1 2];&#xD;
+model.ARb=[0.2 0.7];&#xD;
+model.ARIMAX=true;&#xD;
+T=100;&#xD;
+out=simulateTS(T,'model',model,'plots',1);&#xD;
+% Fit a model imposing linear trend, seasonal component and AR(2)&#xD;
+y=out.y;&#xD;
+nfore=20;&#xD;
+Xall=1e+2*randn(T+nfore,1);&#xD;
+X=Xall(1:T,:);&#xD;
+model=struct;&#xD;
+model.trend=1;&#xD;
+model.seasonal=102;&#xD;
+% No level shift&#xD;
+model.lshift=0;&#xD;
+% Add a non important expl. variable&#xD;
+model.X=X;&#xD;
+model.ARp=[1 2];&#xD;
+out=LTSts(y,'model',model,'plots',1,'dispresults',true);&#xD;
+% Note that in this case all the 120 values of Xall are supplied and&#xD;
+% the number of forecasts is 20&#xD;
+model.X=Xall;&#xD;
+forecastTS(out,'model',model,'nfore',20)&#xD;%% ExExtra9&#xD;rng(1)&#xD;
+T=120;&#xD;
+s=12;&#xD;
+nYears=T/s;&#xD;
+modelSIM=struct;&#xD;
+modelSIM.trend=1;&#xD;
+modelSIM.trendb=[5 0.2];&#xD;
+modelSIM.s=s;&#xD;
+modelSIM.seasonal=1;&#xD;
+modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...&#xD;
+'evolution','penalized','lambda',10,'differenceOrder',2);&#xD;
+modelSIM.seasonalb=[8+linspace(-2,2,nYears)' ...&#xD;
+-4+linspace(1,-1,nYears)'];&#xD;
+modelSIM.signal2noiseratio=20;&#xD;
+outSIM=simulateTS(T,'model',modelSIM,'plots',0);&#xD;
+modelFIT=struct;&#xD;
+modelFIT.trend=1;&#xD;
+modelFIT.s=s;&#xD;
+modelFIT.seasonal=1;&#xD;
+modelFIT.seasonality=modelSIM.seasonality;&#xD;
+modelFIT.lshift=0;&#xD;
+modelFIT.X=[];&#xD;
+outEST=LTSts(outSIM.y,'model',modelFIT,'nsamp',200, ...&#xD;
+'plots',0,'msg',0);&#xD;
+nfore=12;&#xD;
+outFORE=forecastTS(outEST,'model',modelFIT,'nfore',nfore, ...&#xD;
+'plots',1);&#xD;
+forecastRows=(length(outSIM.y)+1):length(outFORE.signal);&#xD;
+forecastValues=outFORE.signal(forecastRows);&#xD;
+forecastLimits=outFORE.confband(forecastRows,:);&#xD;
+forecastTable=table((1:nfore)',forecastValues, ...&#xD;
+forecastLimits(:,1),forecastLimits(:,2), ...&#xD;
+'VariableNames',{'Horizon','Forecast','LowerLimit','UpperLimit'});&#xD;
+disp(forecastTable)&#xD;%% ExExtra10&#xD;rng(1)&#xD;
+T=120;&#xD;
+s=12;&#xD;
+t=(1:T)';&#xD;
+modelSIM=struct;&#xD;
+modelSIM.trend='HP';&#xD;
+modelSIM.lambdaHP=1600;&#xD;
+modelSIM.trendb=4+0.18*t+0.012*t.^2+3*sin(2*pi*t/T);&#xD;
+modelSIM.s=s;&#xD;
+modelSIM.seasonal=1;&#xD;
+modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...&#xD;
+'evolution','penalized','lambda',10,'differenceOrder',2);&#xD;
+modelSIM.seasonalb=[8 -4; 7 -3; 6 -2; 5 -1; 4 0; 3 1; ...&#xD;
+2 2; 3 1; 4 0; 5 -1];&#xD;
+modelSIM.signal2noiseratio=20;&#xD;
+outSIM=simulateTS(T,'model',modelSIM,'plots',0);&#xD;
+modelFIT=struct;&#xD;
+modelFIT.trend='HP';&#xD;
+modelFIT.s=s;&#xD;
+modelFIT.seasonal=1;&#xD;
+modelFIT.seasonality=modelSIM.seasonality;&#xD;
+modelFIT.lshift=0;&#xD;
+modelFIT.X=[];&#xD;
+outEST=LTSts(outSIM.y,'model',modelFIT,'nsamp',200, ...&#xD;
+'plots',0,'msg',0);&#xD;
+nfore=12;&#xD;
+outFORE=forecastTS(outEST,'model',modelFIT,'nfore',nfore, ...&#xD;
+'plots',1);&#xD;
+forecastRows=(T+1):(T+nfore);&#xD;
+forecastTable=table((1:nfore)',outFORE.signal(forecastRows), ...&#xD;
+outFORE.confband(forecastRows,1),outFORE.confband(forecastRows,2), ...&#xD;
+'VariableNames',{'Horizon','Forecast','LowerLimit','UpperLimit'});&#xD;
+disp(forecastTable)</originalCode></mscript>

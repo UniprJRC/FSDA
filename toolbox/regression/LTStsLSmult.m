@@ -44,7 +44,10 @@ function out = LTStsLSmult(y,varargin)
 %                       trend = 1 implies linear trend with intercept (default);
 %                       trend = 2 implies quadratic trend;
 %                       trend = 3 implies cubic trend.
-%                       Admissible values for trend are, 0, 1, 2 and 3.
+%                       Alternatively, model.trend='HP' specifies the
+%                       Hodrick-Prescott trend used by LTSts.
+%               model.lambdaHP = positive scalar or empty. It is passed to
+%                       LTSts and defaults there to 1600*(model.s/4)^4.
 %               model.seasonal = scalar (integer specifying number of
 %                        frequencies, i.e. harmonics, in the seasonal
 %                        component. Possible values for seasonal are
@@ -81,6 +84,10 @@ function out = LTStsLSmult(y,varargin)
 %                       Therefore, for example, model.seasonal=201
 %                       corresponds to B=1 and G=2, while model.seasonal=3
 %                       corresponds to B=3 and G=0;
+%               model.seasonalType, model.seasonalTimeOrder and the nested
+%                       model.seasonality structure follow the same
+%                       precedence and defaults as LTSts, resolved by
+%                       aux.resolveLTStsSeasonality.
 %               model.X  =  matrix of size T-by-nexpl containing the
 %                         values of nexpl extra covariates which are likely
 %                         to affect y.
@@ -154,8 +161,11 @@ function out = LTStsLSmult(y,varargin)
 %  Output:
 %
 %  out :     A structure containing the following fields
-%            out.R2 = Scalar containing the goodness of fit.
+%            out.R2 = Scalar containing the goodness of fit, computed over
+%                     finite responses not declared as outliers.
 %            out.yhat = Vector of the fitted values
+%            out.trend = fitted HP trend when model.trend='HP'.
+%            out.hp = HP-specific fit information when model.trend='HP'.
 %            out.LSpos = Vector of the positions of the detected Level
 %                       Shifts
 %            out.LSpval = Vector of the pvalues of the detected Level
@@ -312,12 +322,83 @@ function out = LTStsLSmult(y,varargin)
 
 %}
 
+%{
+    %% Detect level shifts with penalized seasonal profiles.
+    % The model accounts for smooth year-to-year changes in a one-harmonic
+    % seasonal profile while LTStsLSmult searches for level shifts.
+    rng(1)
+    T=120;
+    s=12;
+    nYears=T/s;
+    modelSIM=struct;
+    modelSIM.trend=1;
+    modelSIM.trendb=[5 0.2];
+    modelSIM.s=s;
+    modelSIM.seasonal=1;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    modelSIM.seasonalb=[8+linspace(-2,2,nYears)' ...
+        -4+linspace(1,-1,nYears)'];
+    % Use a large shift at a known position so it is clearly detectable.
+    modelSIM.lshift=60;
+    modelSIM.lshiftb=5000;
+    modelSIM.signal2noiseratio=100;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    modelFIT=struct;
+    modelFIT.trend=1;
+    modelFIT.s=s;
+    modelFIT.seasonal=1;
+    modelFIT.seasonality=modelSIM.seasonality;
+    modelFIT.X=[];
+    outLS=LTStsLSmult(outSIM.y,'model',modelFIT,'maxLS',1, ...
+        'sampleLS',60,'alphaLS',0.05,'thresLS',20,'plots',0,'msg',0);
+    disp(outLS.LSpos)
+%}
+
+%{
+    %% Detect level shifts while fitting an HP trend.
+    % The detector passes the HP trend choice and lambdaHP through to LTSts.
+    rng(1)
+    T=120;
+    t=(1:T)';
+    modelSIM=struct;
+    modelSIM.trend='HP';
+    modelSIM.lambdaHP=1600;
+    modelSIM.trendb=5+0.18*t+0.01*t.^2+3*sin(2*pi*t/T);
+    modelSIM.s=12;
+    modelSIM.seasonal=1;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    modelSIM.seasonalb=[8 -4; 7 -3; 6 -2; 5 -1; 4 0; 3 1; ...
+        2 2; 3 1; 4 0; 5 -1];
+    modelSIM.lshift=61;
+    modelSIM.lshiftb=5000;
+    modelSIM.signal2noiseratio=100;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    modelFIT=struct;
+    modelFIT.trend='HP';
+    modelFIT.lambdaHP=1600;
+    modelFIT.s=12;
+    modelFIT.seasonal=1;
+    modelFIT.seasonality=modelSIM.seasonality;
+    modelFIT.X=[];
+    outLS=LTStsLSmult(outSIM.y,'model',modelFIT,'maxLS',1, ...
+        'sampleLS',61,'alphaLS',0.05,'thresLS',20,'plots',0,'msg',0);
+    disp(outLS.LSpos)
+%}
+
 %% Beginning of code
 
 % default model
 model       = struct;
 model.trend = 0;
+model.lambdaHP=[];
 model.seasonal=1;
+model.seasonalType='harmonic';
+model.seasonalTimeOrder=1;
+model.seasonality=[];
 
 options=struct('msg',false,'plots',0,'maxLS',5,'alphaLTS',0.05,'bdp',0.1,...
     'alphaLS',0.01,'thresLS',20,'startLS',3,'sampleLS',[],'model',model);
@@ -370,6 +451,14 @@ ij=1;
 
 if ~isfield(model,'X') 
     model.X=[];
+end
+seasonalitySpec=aux.resolveLTStsSeasonality(model);
+model.seasonal=seasonalitySpec.legacyCode;
+model.seasonalType=seasonalitySpec.type;
+model.seasonalTimeOrder=seasonalitySpec.timeOrder;
+trendSpec=aux.resolveLTStsTrend(model);
+if trendSpec.isHP
+    model.lambdaHP=trendSpec.lambda;
 end
 if T>thresLS
     if isempty(sampleLS) 
@@ -431,8 +520,9 @@ outLTSts = LTSts(y,'model',model,'conflev',1-alphaLTS,'plots',plots,'msg',0,'bdp
 yhat = outLTSts.yhat;
 outliers = outLTSts.outliers;
 outliers_Pval = outLTSts.outliersPval;
-goodobs = 1:T;  
-goodobs(outliers)=[];
+goodobs = 1:T;
+goodobs(~isfinite(y(goodobs)) | ~isfinite(yhat(goodobs)))=[];
+goodobs(ismember(goodobs,outliers))=[];
 res = (y-yhat);
 resgood = res(goodobs);
 % numerator of estimate of the error variance
@@ -457,6 +547,12 @@ out.outliers_Pval = outliers_Pval;
 out.outX = outX;
 out.Btable=outLTSts.Btable;
 out.yhat=outLTSts.yhat;
+if isfield(outLTSts,'trend')
+    out.trend=outLTSts.trend;
+end
+if isfield(outLTSts,'hp')
+    out.hp=outLTSts.hp;
+end
 out.outLTSts=outLTSts;
 end
 %FScategory:REG-Regression
