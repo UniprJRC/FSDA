@@ -6,8 +6,9 @@ function publishModifToday(rootFolder,varargin)
 %   publishModifToday scans rootFolder for .m files whose file-system
 %   modification date falls within the last ndays calendar days (counting
 %   today as day 1), optionally recurses into subfolders, optionally
-%   restricts to filenames matching a regexp pattern, and calls publishFS
-%   on each qualifying file.
+%   restricts to filenames matching a regexp pattern, filters by file
+%   owner so that each developer only republishes their own work, and
+%   calls publishFS on each qualifying file.
 %
 %   This is a convenience wrapper for the common workflow of editing one or
 %   more FSDA functions during a session and then regenerating their HTML
@@ -25,9 +26,8 @@ function publishModifToday(rootFolder,varargin)
 %  Optional input arguments:
 %
 %     ndays : Number of past calendar days to look back. Scalar integer
-%             >=1. Default 2 (today and yesterday, matching the original
-%             two-day window). ndays=1 covers today only; ndays=7 covers
-%             the last week.
+%             >=1. Default 1 (today only). ndays=2 also includes
+%             yesterday; ndays=7 covers the last week.
 %               Example - 'ndays',3
 %               Data Types - double
 %  subfolder: Recurse into subfolders of rootFolder. Logical. Default
@@ -38,9 +38,9 @@ function publishModifToday(rootFolder,varargin)
 %               Data Types - logical
 %    dryrun : Preview mode. Logical. Default false. When true, qualifying
 %             files are listed but publishFS is not called. Use this to
-%             verify that the date filter, name filter, and folder scope
-%             select the intended files before committing to a full
-%             republication run.
+%             verify that the date filter, name filter, owner filter, and
+%             folder scope select the intended files before committing to
+%             a full republication run.
 %               Example - 'dryrun',true
 %               Data Types - logical
 %    filter : Regexp pattern applied to file names (not full paths).
@@ -51,6 +51,19 @@ function publishModifToday(rootFolder,varargin)
 %             matches any filename containing the substring 'tclust';
 %             use '^tclust' to match only files whose name starts with it.
 %               Example - 'filter','^tclust'
+%               Data Types - char|string
+%     owner : File-owner filter. String or char. Default '' (auto-detect
+%             the current OS user and accept only files owned by that
+%             user). Set to '*' to disable the ownership check and accept
+%             files regardless of owner (useful for a maintainer who needs
+%             to republish files touched by several developers). Set to an
+%             explicit user name (e.g. 'alice') to filter by that name
+%             instead of the auto-detected current user. Owner names are
+%             compared case-sensitively. File ownership is obtained via a
+%             system() call appropriate for the platform (stat on
+%             Linux/macOS, Get-Acl via PowerShell on Windows); no Java or
+%             JVM is required.
+%               Example - 'owner','*'
 %               Data Types - char|string
 %
 %  Output:
@@ -81,6 +94,32 @@ function publishModifToday(rootFolder,varargin)
 % each .m file name (not the full path). Files for which regexp returns
 % empty are skipped. The pattern is a standard MATLAB regular expression.
 %
+% OWNER FILTER
+%
+% The current user is detected once at startup via environment variables:
+%
+%   whoami = getenv('USER');              % Linux / macOS
+%   if isempty(whoami)
+%       whoami = getenv('USERNAME');      % Windows fallback
+%   end
+%
+% The owner of each candidate file is obtained with a lightweight
+% system() call chosen by platform:
+%
+%   Linux:   [~,out] = system(['stat --format=%U "' filePath '"']);
+%   macOS:   [~,out] = system(['stat -f "%Su" "' filePath '"']);
+%   Windows: [~,out] = system(['powershell -NoProfile -Command ' ...
+%                '"(Get-Acl \"' filePath '\").Owner"']);
+%
+% On Linux the function first tries the GNU stat --format=%U form; if
+% that returns an error code (e.g. on macOS, which ships BSD stat), it
+% falls back automatically to the -f "%Su" form. No Java or JVM is
+% required: the owner query works in any MATLAB environment, including
+% compiled deployments without the JVM.
+%
+% On Windows, Get-Acl returns 'DOMAIN\username'; the domain prefix is
+% stripped before comparison so the result matches the bare USERNAME.
+%
 % ERROR HANDLING
 %
 % If publishFS throws an error on a particular file, the error propagates
@@ -104,41 +143,41 @@ function publishModifToday(rootFolder,varargin)
 % Examples:
 %
 %{
-    % Publish all files modified today or yesterday in the current folder.
-    % The default call with no arguments scans pwd with a two-day window.
-    publishModifToday
-%}
-%
-%{
-    % Dry run: preview which files would be published without calling publishFS.
-    % Use dryrun=true to verify the selection before committing to a full run.
+    % Dry run on the current folder: list files the current user modified today.
+    % No publishFS call is made; this is safe to run as a preview.
     publishModifToday(pwd,'dryrun',true)
 %}
 %
 %{
-    % Extend the look-back window to the last 5 days.
-    % Useful after a long weekend or a period without republication.
-    % The cutoff moves back ndays-1 calendar days from today. 
-    publishModifToday(pwd,'ndays',5)
+    % Look back 5 days and restrict to files owned by the current user.
+    % Useful after a holiday; the owner filter (default) keeps other
+    % developers' files out of scope even if they fall within the window.
+    publishModifToday(pwd,'ndays',5,'dryrun',true)
 %}
 %
 %{
-    % Republish only files whose name starts with 'tclust', recursively.
-    % Combines the name filter with subfolder recursion to target a family
-    % of related functions spread across the FSDA tree.
+    % Maintainer mode: republish all tclust* files modified in the last 3
+    % days regardless of owner. Use owner='*' to bypass the ownership check.
+    % The filter '^tclust' selects files whose name begins with that prefix. 
+    publishModifToday(pwd,'ndays',3,'filter','^tclust','owner','*','dryrun',true)
+%}
+%
+%{
+    % Recursive scan of the whole FSDA tree, dry run, current user only.
+    % Replace the path with the actual FSDA root on your machine.
     fsda_root = fileparts(which('tclust'));
-    publishModifToday(fsda_root,'subfolder',true,'filter','^tclust','ndays',3)
+    publishModifToday(fsda_root,'subfolder',true,'dryrun',true)
 %}
 
 %% Beginning of code
 
-% ── Default argument ─────────────────────────────────────────────────────
+% ── Default argument ──────────────────────────────────────────────────────
 if nargin < 1 || isempty(rootFolder)
     rootFolder = pwd;
 end
 
-% ── Options ──────────────────────────────────────────────────────────────
-options = struct('ndays', 1, 'subfolder', false, 'dryrun', false, 'filter', '');
+% ── Options ───────────────────────────────────────────────────────────────
+options = struct('ndays',1,'subfolder',false,'dryrun',false,'filter','','owner','');
 
 [varargin{:}] = convertStringsToChars(varargin{:});
 UserOptions = varargin(1:2:end);
@@ -162,61 +201,133 @@ ndays     = options.ndays;
 doSubfold = logical(options.subfolder);
 dryrun    = logical(options.dryrun);
 filterPat = options.filter;
+ownerOpt  = options.owner;
 
-% ── Validate ndays ───────────────────────────────────────────────────────
+% ── Validate ndays ────────────────────────────────────────────────────────
 if ~isscalar(ndays) || ~isfinite(ndays) || ndays < 1 || ndays ~= floor(ndays)
     error('FSDA:publishModifToday:WrongNdays', ...
         'ndays must be a positive integer scalar.');
 end
 
-% ── Collect .m files ─────────────────────────────────────────────────────
-if doSubfold
-    files = dir(fullfile(rootFolder, '**', '*.m'));
-else
-    files = dir(fullfile(rootFolder, '*.m'));
+% ── Resolve current user and decide whether to filter by owner ────────────
+skipOwnerCheck = strcmp(ownerOpt,'*');
+
+if ~skipOwnerCheck
+    if isempty(ownerOpt)
+        % Auto-detect the OS login name (Linux/macOS: USER, Windows: USERNAME)
+        whoami = getenv('USER');
+        if isempty(whoami)
+            whoami = getenv('USERNAME');
+        end
+        if isempty(whoami)
+            warning('FSDA:publishModifToday:NoUser', ...
+                'Cannot determine current user from environment; owner check disabled.');
+            skipOwnerCheck = true;
+            whoami = '';
+        end
+    else
+        whoami = ownerOpt;
+    end
 end
 
-% ── Date cutoff ──────────────────────────────────────────────────────────
-today0  = dateshift(datetime('today'), 'start', 'day');
-cutoff  = today0 - days(ndays - 1);
+% Detect platform once (used in the per-file owner query inside the loop)
+if ~skipOwnerCheck
+    platformIsPC  = ispc();
+    platformIsMac = ismac();   % true only on macOS (isunix is true on both)
+end
 
-% ── Header ───────────────────────────────────────────────────────────────
+% ── Collect .m files ──────────────────────────────────────────────────────
+if doSubfold
+    files = dir(fullfile(rootFolder,'**','*.m'));
+else
+    files = dir(fullfile(rootFolder,'*.m'));
+end
+
+% ── Date cutoff ───────────────────────────────────────────────────────────
+today0 = dateshift(datetime('today'),'start','day');
+cutoff = today0 - days(ndays - 1);
+
+% ── Header ────────────────────────────────────────────────────────────────
 dryTag = '';
 if dryrun, dryTag = '  [DRY RUN]'; end
+ownerLabel = 'any (check disabled)';
+if ~skipOwnerCheck, ownerLabel = whoami; end
 fprintf('Scanning: %s\n', rootFolder);
-fprintf('  ndays=%d  subfolder=%d  filter=''%s''%s\n', ...
-    ndays, doSubfold, filterPat, dryTag);
-fprintf('  Cutoff: %s\n\n', char(cutoff, 'yyyy-MM-dd'));
+fprintf('  ndays=%d  subfolder=%d  filter=''%s''  owner=''%s''%s\n', ...
+    ndays, doSubfold, filterPat, ownerLabel, dryTag);
+fprintf('  Cutoff: %s\n\n', char(cutoff,'yyyy-MM-dd'));
 
-% ── Main loop ────────────────────────────────────────────────────────────
+% ── Main loop ─────────────────────────────────────────────────────────────
 nPublished  = 0;
 nSkipDate   = 0;
 nSkipFilter = 0;
+nSkipOwner  = 0;
 
 for k = 1:numel(files)
     fname = files(k).name;
 
-    % Date filter
-    fileDay = dateshift(datetime(files(k).datenum, 'ConvertFrom', 'datenum'), ...
-        'start', 'day');
+    % 1) Date filter
+    fileDay = dateshift(datetime(files(k).datenum,'ConvertFrom','datenum'), ...
+        'start','day');
     if fileDay < cutoff
         nSkipDate = nSkipDate + 1;
         continue
     end
 
-    % Name filter
+    % 2) Name filter
     if ~isempty(filterPat) && isempty(regexp(fname, filterPat, 'once'))
         nSkipFilter = nSkipFilter + 1;
         continue
     end
 
-    % Publish (or preview)
+    % 3) Owner filter
     if doSubfold
         filePath = fullfile(files(k).folder, fname);
     else
         filePath = fullfile(rootFolder, fname);
     end
 
+    if ~skipOwnerCheck
+        try
+            if platformIsPC
+                % Windows: PowerShell Get-Acl returns 'DOMAIN\username'
+                [rc, out] = system(['powershell -NoProfile -Command ' ...
+                    '"(Get-Acl \"' filePath '\").Owner"']);
+                fileOwner = strtrim(out);
+                % Strip domain prefix if present (e.g. 'CORP\alice' -> 'alice')
+                slashPos = strfind(fileOwner,'\');
+                if ~isempty(slashPos)
+                    fileOwner = fileOwner(slashPos(end)+1:end);
+                end
+            elseif platformIsMac
+                % macOS ships BSD stat; use -f "%Su" for the owner name
+                [rc, out] = system(['stat -f "%Su" "' filePath '"']);
+                fileOwner = strtrim(out);
+            else
+                % Linux: try GNU stat --format=%U; fall back to BSD stat on
+                % systems that ship an alternative (e.g. some BSDs with MATLAB)
+                [rc, out] = system(['stat --format=%U "' filePath '" 2>/dev/null']);
+                if rc ~= 0
+                    [rc, out] = system(['stat -f "%Su" "' filePath '"']);
+                end
+                fileOwner = strtrim(out);
+            end
+            if rc ~= 0 || isempty(fileOwner)
+                error('stat returned exit code %d', rc);
+            end
+        catch ME
+            warning('FSDA:publishModifToday:OwnerQueryFailed', ...
+                'Cannot determine owner of %s (%s); skipping.', fname, ME.message);
+            nSkipOwner = nSkipOwner + 1;
+            continue
+        end
+        if ~strcmp(fileOwner, whoami)
+            nSkipOwner = nSkipOwner + 1;
+            continue
+        end
+    end
+
+    % 4) Publish (or preview)
     if dryrun
         fprintf('  Would publish: %s\n', filePath);
     else
@@ -226,11 +337,12 @@ for k = 1:numel(files)
     nPublished = nPublished + 1;
 end
 
-% ── Summary ──────────────────────────────────────────────────────────────
+% ── Summary ───────────────────────────────────────────────────────────────
 verb = 'published';
 if dryrun, verb = 'would publish'; end
-fprintf('\n--- %d file(s) %s | %d scanned | %d skipped by date | %d skipped by filter ---\n', ...
-    nPublished, verb, numel(files), nSkipDate, nSkipFilter);
+fprintf(['\n--- %d file(s) %s | %d scanned | ' ...
+    '%d skipped (date) | %d skipped (filter) | %d skipped (owner) ---\n'], ...
+    nPublished, verb, numel(files), nSkipDate, nSkipFilter, nSkipOwner);
 
 end
 %FScategory:UTIHELP
