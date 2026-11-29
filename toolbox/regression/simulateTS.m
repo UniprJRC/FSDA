@@ -18,7 +18,12 @@ function [out] = simulateTS(T,varargin)
 %      model :  model type. Structure. A structure that specifies the model
 %               used to simulate the time series. The structure contains
 %               the following fields:
-%               model.trend = scalar (order of the trend component).
+%               model.trend = scalar (order of the trend component), empty,
+%                       or 'HP'. Numeric orders are from 0 to 3. For an HP
+%                       trend, model.trendb may be a T-vector containing
+%                       the supplied trend profile, or [level slope] for
+%                       an affine profile. The default affine profile is
+%                       used when trendb is empty.
 %                       trend = 1 implies linear trend with intercept,
 %                       trend = 2 implies quadratic trend, etc.
 %                       If this field is empty, the simulated time series
@@ -29,9 +34,13 @@ function [out] = simulateTS(T,varargin)
 %                       and model.trendb=[3.2 2] generate a linear trend
 %                       of the kind 3.2+2*t.
 %                       If this field is an empty double, the simulated time
-%                       series will not contain a trend. The default value
-%                       of model.trendb is [0 1], that is a slope equal to 1
-%                       and intercept equal to 0.
+%                       series will not contain a numeric polynomial trend.
+%                       For an HP trend, an empty trendb uses [0 1] as its
+%                       affine starting profile.
+%               model.lambdaHP = positive scalar or empty. For an HP trend,
+%                       the default is 1600*(model.s/4)^4, as in LTSts.
+%                       The simulator uses the supplied trend profile
+%                       directly; lambdaHP is stored for fit/forecast parity.
 %               model.s = scalar greater than zero which specifies the
 %                       length of the seasonal period. For monthly
 %                       data (default) s=12, for quarterly data s=4, ...
@@ -67,6 +76,12 @@ function [out] = simulateTS(T,varargin)
 %                       If this field is an empty double (default), the
 %                       simulated time series will not contain a seasonal
 %                       component.
+%               model.seasonalType and model.seasonalTimeOrder are the
+%                       legacy seasonal aliases. model.seasonality is the
+%                       nested seasonal structure also used by LTSts; when
+%                       nonempty, its supplied fields take precedence over
+%                       the aliases. The specification is resolved by
+%                       aux.resolveLTStsSeasonality.
 %               model.seasonalb = vector of doubles containing the beta
 %                       coefficients for the seasonal component.
 %                       For example, model.seasonal = 201 and model
@@ -77,6 +92,12 @@ function [out] = simulateTS(T,varargin)
 %                       If this field is an empty double (default), the
 %                       simulated time series will not contain a seasonal
 %                       component.
+%                       For dummy seasonality, the coefficients use the
+%                       centered seasonal-contrast design described for
+%                       LTSts. For penalized evolution, coefficients are
+%                       supplied by year and seasonal-basis coordinate.
+%                       A matrix has one row per year; a vector is supplied
+%                       in year-block order.
 %               model.X  = scalar or matrix of size T-by-nexpl. If model.X
 %                       is a matrix of size T-by-nexpl, it contains the
 %                       values of nexpl extra covariates that
@@ -170,20 +191,12 @@ function [out] = simulateTS(T,varargin)
 %                               model.signal2noiseratio=1;
 %
 %       plots : Plots on the screen. Scalar.
-%               If plots == 1, a six panel plot appears on the screen.
-%               Top left panel contains the simulated time series y.
-%               y=TR+SE+X+LS+I of the first simulated time series.
-%               Top central panel contains the signal component (that is,
-%               trend + seasonal + explanatory variables + level shift = TR
-%               + SE + LS + X).
-%               Top right panel contains the trend component (TR).
-%               Bottom left panel contains the (time varying) seasonal
-%               component (SE).
-%               Bottom central panel contains the level shift component
-%               (LS).
-%               Bottom right panel contains the explanatory variable component
-%               (X) if it is present, otherwise, it contains the irregular
-%               (I) component of the first simulation.
+%               If plots == 1, a panel plot appears with the simulated
+%               series, its deterministic signal, and each nonzero trend,
+%               seasonal, level-shift, explanatory-variable, and irregular
+%               component. Components with zero contribution are omitted.
+%               The irregular component is shown even when explanatory
+%               variables are present.
 %               The default value of plot is 0, that is no plot is shown on
 %               the screen.
 %                 Example - 'plots',1
@@ -202,6 +215,14 @@ function [out] = simulateTS(T,varargin)
 %               time series object.
 %                 Example - 'StartDate',[2016,3]
 %                 Data Types - double
+%
+%   RowTimes : Observation times for the simulated series. Vector of length
+%               T containing datetime, duration, or numeric values. When
+%               supplied, these values are used on all plots and returned
+%               in out.rowTimes. RowTimes and StartDate cannot be used
+%               together. The simulated values in out.y remain numeric.
+%                 Example - 'RowTimes',datetime(2016,1,1)+calmonths(0:T-1)
+%                 Data Types - datetime, duration, or double
 %
 %      nocheck: Check input arguments. Boolean. If nocheck is true, no
 %               check is performed on supplied input. Otherwise (default),
@@ -256,6 +277,8 @@ function [out] = simulateTS(T,varargin)
 %                   irregular component tends to 0.
 %                out.model = structure. The model used to simulate the time
 %                   series.
+%                out.rowTimes = the supplied RowTimes vector; empty when
+%                   RowTimes is not supplied.
 %
 % See also LTSts, wedgeplot
 %
@@ -488,6 +511,69 @@ function [out] = simulateTS(T,varargin)
     out=LTSts(y,'model',model,'plots',1,'dispresults',true);
 %}
 
+%{
+    %% Simulate a polynomial seasonal-dummy component.
+    % The 12 monthly effects are represented by centered contrasts. Their
+    % amplitudes change linearly across years (degree 1).
+    rng(1)
+    T=120;
+    s=12;
+    model=struct;
+    model.trend=1;
+    model.trendb=[2 0.15];
+    model.s=s;
+    model.seasonal=1;
+    model.seasonality=struct('type','dummy', ...
+        'evolution','polynomial','degree',1);
+    monthlyContrast=[8 -3 5 -7 2 4 -4 6 -5 3 -2];
+    model.seasonalb=[monthlyContrast 0.8*monthlyContrast];
+    model.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',model,'plots',1);
+%}
+
+%{
+    %% Simulate penalized harmonic seasonal profiles.
+    % The two Fourier coefficients are allowed to vary by year, with a
+    % second-difference penalty controlling their smoothness over time.
+    rng(1)
+    T=120;
+    s=12;
+    nYears=T/s;
+    model=struct;
+    model.trend=1;
+    model.trendb=[5 0.2];
+    model.s=s;
+    model.seasonal=1;
+    model.seasonality=struct('type','harmonic','harmonics',1, ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    model.seasonalb=[8+linspace(-2,2,nYears)' ...
+        -4+linspace(1,-1,nYears)'];
+    model.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',model,'plots',1);
+%}
+
+%{
+    %% Simulate a supplied HP trend profile with seasonal effects.
+    % trendb is a T-vector containing the true trend profile for this
+    % simulation. The HP smoothing parameter is retained in model metadata.
+    rng(1)
+    T=120;
+    s=12;
+    t=(1:T)';
+    model=struct;
+    model.trend='HP';
+    model.lambdaHP=1600;
+    model.trendb=5+0.2*t+0.015*t.^2+4*sin(2*pi*t/T);
+    model.s=s;
+    model.seasonal=1;
+    model.seasonality=struct('type','dummy','evolution','polynomial', ...
+        'degree',1);
+    model.seasonalb=[8 -3 5 -7 2 4 -4 6 -5 3 -2 ...
+        0.8 -0.3 0.5 -0.7 0.2 0.4 -0.4 0.6 -0.5 0.3 -0.2];
+    model.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',model,'plots',1);
+%}
+
 %% Beginning of code
 
 % seq is the vector that will contain linear time trend.
@@ -502,8 +588,12 @@ end
 modeldef          = struct;
 modeldef.trend    = 1;        % linear trend with intercept
 modeldef.trendb   = [0;1];    % coefficients for the trend
+modeldef.lambdaHP = [];       % HP smoothing parameter
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = [];       % no seasonal component
+modeldef.seasonalType = 'harmonic';
+modeldef.seasonalTimeOrder = 1;
+modeldef.seasonality = [];     % nested seasonal specification
 modeldef.seasonalb= [];       %
 modeldef.X        = [];       % no explanatory variables
 modeldef.Xb       = [];       %
@@ -520,11 +610,12 @@ nocheck           = false;
 plots             = 0;
 FileNameOutput    = '';
 StartDate         = '';
+RowTimes          = [];
 
 options=struct('model',modeldef,...
     'nocheck',nocheck,'plots',plots,...
     'FileNameOutput',FileNameOutput,...
-    'StartDate',StartDate,'samescale',true);
+    'StartDate',StartDate,'RowTimes',RowTimes,'samescale',true);
 
 
 %% User options
@@ -556,7 +647,16 @@ if ~isempty(UserOptions)
     plots           = options.plots;
     FileNameOutput  = options.FileNameOutput;
     StartDate       = options.StartDate;
+    RowTimes        = options.RowTimes;
     samescale       = options.samescale;
+end
+
+if ~isempty(RowTimes)
+    RowTimes=aux.validateRowTimes(RowTimes,T,'simulateTS');
+    if ~isempty(StartDate)
+        error('FSDA:simulateTS:ConflictingTimeOptions', ...
+            'Use RowTimes or StartDate, not both.')
+    end
 end
 
 % Default values for the optional parameters are set in structure 'options'.
@@ -576,10 +676,30 @@ end
 %% Get model parameters
 
 model    = modeldef;
+modelForSeasonality=model;
+if ~isempty(model.seasonality) && ...
+        ~isfield(options.model,'seasonal') && ...
+        isstruct(model.seasonality) && isscalar(model.seasonality) && ...
+        ~isfield(model.seasonality,'harmonics')
+    % LTSts defaults the harmonic count to one when the nested form omits it.
+    modelForSeasonality.seasonal=1;
+end
+seasonalitySpec=aux.resolveLTStsSeasonality(modelForSeasonality);
+if ~isfield(options.model,'seasonal') && ...
+        isempty(model.seasonal) && ~seasonalitySpec.isModern && ...
+        seasonalitySpec.isDummy
+    % A dummy seasonal alias inherits LTSts' default seasonal indicator.
+    modelForSeasonality.seasonal=1;
+    seasonalitySpec=aux.resolveLTStsSeasonality(modelForSeasonality);
+end
+model.seasonal=seasonalitySpec.legacyCode;
+model.seasonalType=seasonalitySpec.type;
+model.seasonalTimeOrder=seasonalitySpec.timeOrder;
 trend    = model.trend;       % get kind of trend
 trendb   = model.trendb;      % coefficients for trend
 s        = model.s;           % get periodicity of time series
-seasonal = model.seasonal;    % get number of harmonics
+trendSpec=aux.resolveLTStsTrend(model);
+seasonal = seasonalitySpec.legacyCode; % resolved legacy harmonic code
 seasonalb= model.seasonalb;   % coefficients for seasonal component
 X        = model.X;
 Xb       = model.Xb;
@@ -604,25 +724,32 @@ end
 
 %% checks on the trend component
 if ~isempty(trend)
-    if nocheck == false
-
-        if isempty(intersect(trend,0:3))
-            error('FSDA:LTSts:WrongInput','Trend must assume the following values: 0  1  2 or 3')
+    if trendSpec.isHP
+        if isempty(trendb)
+            trendb=[0;1];
         end
-
-        if isempty(trendb) && ~isempty(trend)
-            disp('Warning: option trend has not been specified but the beta coefficients for the trend have been specified')
-            error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        if isvector(trendb) && numel(trendb)==T
+            yhattrend=trendb(:);
+        elseif isvector(trendb) && numel(trendb)==2
+            yhattrend=Seq(:,1:2)*trendb(:);
+        else
+            error('FSDA:simulateTS:WrongInput', ...
+                ['For an HP trend, model.trendb must contain either a ' ...
+                'T-element trend profile or [level slope].'])
         end
-    end
-    if length(trendb)~=trend+1
-        disp('Warning: trend order does not match with the length of the beta coefficients supplied for trend')
-        disp('For example: trend order equal to 0 must have just one beta coefficient.')
-        disp('For example: trend order equal to 1 must have two beta coefficients.')
-        disp('...')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        model.trendb=trendb;
+        model.lambdaHP=trendSpec.lambda;
     else
-        Xtrend = Seq(:,1:trend+1);
+        if isempty(trendb)
+            error('FSDA:simulateTS:WrongInput', ...
+                'Specify trendb when a numeric trend order is supplied.')
+        end
+        if numel(trendb)~=trendSpec.order+1
+            error('FSDA:simulateTS:WrongInput', ...
+                'The trend order does not match the length of trendb.')
+        end
+        Xtrend = Seq(:,1:trendSpec.order+1);
+        yhattrend=Xtrend*trendb(:);
     end
 else
     % Controls on the trend component
@@ -633,6 +760,7 @@ else
 
     Xtrend=Seq(:,1);
     trendb=0;
+    yhattrend=zeros(T,1);
 end
 
 %% checks on the explanatory variables
@@ -687,7 +815,95 @@ end
 
 %% checks on the seasonal component
 if seasonal==0; seasonal=[]; end
-if ~isempty(seasonal) && seasonal >0
+varampl=0;
+seasonalBasisDimension=0;
+seasonalPenaltyActive=seasonalitySpec.enabled && ...
+    strcmp(seasonalitySpec.evolution,'penalized');
+if (seasonalPenaltyActive || ...
+        (seasonalitySpec.isDummy && seasonalitySpec.enabled)) && ...
+        ~(isnumeric(s) && isscalar(s) && isfinite(s) && ...
+        s>=2 && s==fix(s))
+    if seasonalPenaltyActive
+        error('FSDA:simulateTS:WrongInput', ...
+            'Penalized seasonality requires an integer seasonal period s >= 2.')
+    else
+        error('FSDA:simulateTS:WrongInput', ...
+            'Dummy seasonality requires an integer seasonal period s >= 2.')
+    end
+end
+nYears=ceil(T/s);
+
+if seasonalPenaltyActive
+    if nYears<=seasonalitySpec.differenceOrder
+        error('FSDA:simulateTS:WrongInput', ...
+            'The series must contain more years than the seasonal differenceOrder.')
+    end
+    if seasonalitySpec.isDummy
+        ncontrast=s-1;
+        seasonalProfileBasis=[eye(ncontrast); zeros(1,ncontrast)]- ...
+            (ones(s,1)/s)*ones(1,ncontrast);
+    else
+        if ~(isnumeric(seasonalitySpec.harmonics) && ...
+                isscalar(seasonalitySpec.harmonics) && ...
+                seasonalitySpec.harmonics>=1 && ...
+                seasonalitySpec.harmonics<=floor(s/2))
+            error('FSDA:simulateTS:WrongInput', ...
+                'Harmonic count must be between 1 and floor(s/2).')
+        end
+        seasonalProfileBasis=zeros(s,2*seasonalitySpec.harmonics);
+        phase=(1:s)';
+        for j=1:seasonalitySpec.harmonics
+            seasonalProfileBasis(:,2*j-1:2*j)= ...
+                [cos(j*2*pi*phase/s) sin(j*2*pi*phase/s)];
+        end
+        if mod(s,2)==0 && seasonalitySpec.harmonics==s/2
+            seasonalProfileBasis=seasonalProfileBasis(:,1:end-1);
+        end
+    end
+    seasonalBasisDimension=size(seasonalProfileBasis,2);
+    seasonIndex=mod(seq-1,s)+1;
+    yearIndex=floor((seq-1)/s);
+    Xseaso=sparse(T,nYears*seasonalBasisDimension);
+    for iy=0:nYears-1
+        rows=find(yearIndex==iy);
+        cols=iy*seasonalBasisDimension+(1:seasonalBasisDimension);
+        Xseaso(rows,cols)=seasonalProfileBasis(seasonIndex(rows),:);
+    end
+    if seasonalitySpec.isDummy
+        seasonal=1;
+    end
+    nseaso=size(Xseaso,2);
+elseif seasonalitySpec.isDummy && seasonalitySpec.enabled
+    if ~(isnumeric(seasonal) && isscalar(seasonal) && ...
+            isfinite(seasonal) && ismember(seasonal,[0 1]))
+        error('FSDA:simulateTS:WrongInput', ...
+            'For dummy seasonality, seasonal must be 0 or 1.')
+    end
+    if seasonal>0
+        seasonal=1;
+        ncontrast=s-1;
+        seasonIndex=mod(seq-1,s)+1;
+        seasonIndicators=sparse(seq,seasonIndex,1,T,s);
+        seasonContrast=[eye(ncontrast); zeros(1,ncontrast)]- ...
+            (ones(s,1)/s)*ones(1,ncontrast);
+        XseasonContrast=seasonIndicators*seasonContrast;
+        yearIndex=floor((seq-1)/s);
+        yearScale=max(nYears-1,1);
+        yearCoordinate=(yearIndex-(nYears-1)/2)/yearScale;
+        seasonalTimeOrder=seasonalitySpec.timeOrder;
+        Xseaso=zeros(T,ncontrast*(seasonalTimeOrder+1));
+        for ig=0:seasonalTimeOrder
+            cols=ig*ncontrast+(1:ncontrast);
+            Xseaso(:,cols)=bsxfun(@times,XseasonContrast, ...
+                yearCoordinate.^ig);
+        end
+        seasonalBasisDimension=size(Xseaso,2);
+        nseaso=size(Xseaso,2);
+    else
+        nseaso=0;
+        Xseaso=[];
+    end
+elseif ~isempty(seasonal) && seasonal >0
     sstring=num2str(seasonal);
     if seasonal>100
         varampl=str2double(sstring(1));
@@ -711,8 +927,17 @@ if ~isempty(seasonal) && seasonal >0
     end
     nseaso=size(Xseaso,2);
 else
+    Xseaso=[];
     nseaso=0;
-    varampl=0;
+end
+
+if seasonalPenaltyActive && ~isempty(seasonalb) && ~isvector(seasonalb)
+    if ~isequal(size(seasonalb),[nYears seasonalBasisDimension])
+        error('FSDA:simulateTS:WrongInput', ...
+            ['For penalized seasonality, a seasonal coefficient matrix ' ...
+            'must have one row per year and one column per basis term.'])
+    end
+    seasonalb=reshape(seasonalb',[],1);
 end
 
 if nocheck == false
@@ -812,7 +1037,9 @@ end
 % - level shift,
 % - beta=[trendb(:); seasonalb_linpart(:); Xb(:); seasonalb_nonlinpart(:); lshiftb(:)];
 
-yhattrend = Xtrend * trendb(:);
+if ~trendSpec.isHP && ~isempty(trend)
+    yhattrend = Xtrend * trendb(:);
+end
 
 if seasonal > 0
     yhatseaso = Xseaso * seasonalb_linpart(:);
@@ -981,6 +1208,7 @@ out.X=yhatX;
 out.lshift=yhatlshift;
 out.irregular=irregular;
 out.model = model;
+out.rowTimes=[];
 
 % Write to file the simulated data
 if ~isempty(FileNameOutput)
@@ -988,7 +1216,10 @@ if ~isempty(FileNameOutput)
 end
 
 % label the x axis using appropriate dates.
-if ~isempty(StartDate)
+if ~isempty(RowTimes)
+    datesnumeric=RowTimes;
+    out.rowTimes=RowTimes;
+elseif ~isempty(StartDate)
     IniYear=StartDate(1);
     FinalYear=IniYear+ceil(T/s);
     [years, months] = meshgrid(IniYear:FinalYear, 1:12/s:12);
@@ -1018,7 +1249,7 @@ if plots==1
     end
 
     % Minimum value for xlim.
-    if isempty(StartDate)
+    if isempty(RowTimes) && isempty(StartDate)
         minxlim=1;
         maxxlim=T;
     else
@@ -1026,111 +1257,82 @@ if plots==1
         maxxlim=max(datesnumeric);
     end
 
-    % Time series + fitted values.
-    sb1 = subplot(2,3,1);
-    plot(datesnumeric,y(:,1));
-    if samescale
-        ylim([minV,maxV]);
-    end
-    title({'Final simulated data',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+    % Decide which components have a nonzero contribution in the simulation.
+    hasTrend=any(yhattrend(:)~=0);
+    hasSeasonal=any(yhatseaso(:)~=0);
+    hasLevelShift=any(yhatlshift(:)~=0);
+    hasExplanatory=any(yhatX(:)~=0);
+    hasSignal=any(signal(:)~=0);
+    irregularPlot=y(:,1)-signal(:);
+    hasIrregular=any(irregularPlot(:)~=0);
+
+    panelValues={y(:,1)};
+    panelTitles={'Final simulated data'};
+    if hasSignal
+        signalComponents={};
+        if hasTrend
+            signalComponents{end+1}='TR';
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb2 = subplot(2,3,2);
-    plot(datesnumeric,signal);
-    if samescale
-        ylim([minV,maxV]);
-    end
-
-    title({'TR+SE+LS+X',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if hasSeasonal
+            signalComponents{end+1}='SE';
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb3 = subplot(2,3,3);
-    plot(datesnumeric,yhattrend);
-    if samescale
-        ylim([minV,maxV]);
-    end
-
-    title({'Trend (TR)',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if hasLevelShift
+            signalComponents{end+1}='LS';
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb4 = subplot(2,3,4);
-    plot(datesnumeric,yhatseaso);
-    if samescale
-        ylim([minV,maxV]);
-    end
-    xlim([minxlim,maxxlim]);
-    if isdatetime(datesnumeric)
-        datetick('x','mmm-yy','keepticks');
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if hasExplanatory
+            signalComponents{end+1}='X';
         end
+        panelValues{end+1}=signal(:);
+        panelTitles{end+1}=['Signal (' strjoin(signalComponents,'+') ')'];
+    end
+    if hasTrend
+        panelValues{end+1}=yhattrend(:);
+        panelTitles{end+1}='Trend (TR)';
+    end
+    if hasSeasonal
+        panelValues{end+1}=yhatseaso(:);
+        panelTitles{end+1}='Seasonal (SE)';
+    end
+    if hasLevelShift
+        panelValues{end+1}=yhatlshift(:);
+        panelTitles{end+1}='Level shift (LS)';
+    end
+    if hasExplanatory
+        panelValues{end+1}=yhatX(:);
+        panelTitles{end+1}='Explanatory variables (X)';
+    end
+    if hasIrregular
+        panelValues{end+1}=irregularPlot(:);
+        panelTitles{end+1}='Irregular (I)';
     end
 
-    title({'Seasonal (SE)',''},'interpreter','none','FontSize',FontSize+2);
-
-    sb5 = subplot(2,3,5);
-    plot(datesnumeric,yhatlshift);
-    if samescale
-        ylim([minV,maxV]);
-    end
-
-    title({'Level shift (LS)',''},'interpreter','none','FontSize',FontSize+2);
-    xlim([minxlim,maxxlim]);
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
-        end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    sb6 = subplot(2,3,6);
-    if yhatX~=0
-        plot(datesnumeric,yhatX);
+    nPlotPanels=numel(panelTitles);
+    nPlotColumns=ceil(sqrt(nPlotPanels));
+    nPlotRows=ceil(nPlotPanels/nPlotColumns);
+    for ipanel=1:nPlotPanels
+        ax=subplot(nPlotRows,nPlotColumns,ipanel);
+        plot(ax,datesnumeric,panelValues{ipanel});
         if samescale
-            ylim([minV,maxV]);
+            ylim(ax,[minV,maxV]);
         end
-        xlim([minxlim,maxxlim]);
-
-        %  xlim([minxlim,T]);
-        title({'Explanatory variables (X)',''},'interpreter','none','FontSize',FontSize+2);
-    else
-        plot(datesnumeric,y(:,1)-signal);
-        if samescale
-            ylim([minV,maxV]);
+        title(ax,panelTitles{ipanel},'Interpreter','none', ...
+            'FontSize',FontSize+2);
+        xlim(ax,[minxlim,maxxlim]);
+        if ~isempty(StartDate) && isempty(RowTimes)
+            if ~verLessThanFS('8.4')
+                set(ax,'XTickLabelRotation',90);
+            end
+            datetick(ax,'x','mmm-yy','keepticks');
+        elseif isdatetime(datesnumeric) && ~isempty(RowTimes)
+            if ~verLessThanFS('8.4')
+                set(ax,'XTickLabelRotation',90);
+            end
         end
-        xlim([minxlim,maxxlim]);
-
-        title({'Irregular (I)',''},'interpreter','none','FontSize',FontSize+2);
-    end
-    if ~isempty(StartDate)
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+        if ~vlt15
+            set(ax,'FontSize',SizeAxesNum,'Box','on','BoxStyle','full');
+        else
+            set(ax,'FontSize',SizeAxesNum,'Box','on');
         end
-        datetick('x','mmm-yy','keepticks');
-    end
-
-    if ~vlt15
-        set([sb1 , sb2, sb3, sb4, sb5, sb6] ,'FontSize',SizeAxesNum,'Box','on','BoxStyle','full');
-    else
-        set([sb1 , sb2, sb3, sb4, sb5, sb6] ,'FontSize',SizeAxesNum,'Box','on');
     end
 
 end
@@ -1175,3 +1377,4 @@ end
 
 
 %FScategory:REG-Regression
+

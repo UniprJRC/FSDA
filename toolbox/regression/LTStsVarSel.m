@@ -52,7 +52,12 @@ function [reduced_est, reduced_model, msgstr] = LTStsVarSel(y,varargin)
 %                       trend = 1 implies linear trend with intercept,
 %                       trend = 2 implies quadratic trend,
 %                       trend = 3 implies cubic trend.
-%                       Admissible values for trend are, 0, 1, 2 and 3.
+%                       Alternatively, trend='HP' specifies the
+%                       Hodrick-Prescott trend. The HP trend is retained
+%                       during selection because it has no polynomial
+%                       trend coefficients to remove.
+%               model.lambdaHP = positive scalar or empty. For an HP trend,
+%                       the default is 1600*(model.s/4)^4, as in LTSts.
 %                       In the paper RPRH to denote the order of the trend,
 %                       symbol A is used. If this field is not present into
 %                       input structure model, model.trend=2 is used.
@@ -93,6 +98,13 @@ function [reduced_est, reduced_model, msgstr] = LTStsVarSel(y,varargin)
 %                       corresponds to B=3 and G=0.
 %                       If this field is not present into
 %                       input structure model, model.seasonal=303 is used.
+%               model.seasonalType, model.seasonalTimeOrder and the nested
+%                       model.seasonality structure follow the same
+%                       precedence and defaults as LTSts, resolved by
+%                       aux.resolveLTStsSeasonality. Automatic reduction of
+%                       seasonal terms is available for harmonic polynomial
+%                       evolution; other seasonal specifications are retained
+%                       while the other model terms are selected.
 %               model.X  =  matrix of size T-by-nexpl containing the
 %                         values of nexpl extra covariates which are likely
 %                         to affect y.
@@ -479,6 +491,75 @@ function [reduced_est, reduced_model, msgstr] = LTStsVarSel(y,varargin)
     disp(out_model_3N)
 %}
 
+%{
+    %% Variable selection starting from a nested harmonic specification.
+    % The initial model has three harmonics with quadratic polynomial
+    % evolution. LTStsVarSel can reduce this harmonic seasonal structure.
+    rng(1)
+    T=120;
+    modelSIM=struct;
+    modelSIM.trend=1;
+    modelSIM.trendb=[0 0.2];
+    modelSIM.s=12;
+    modelSIM.seasonal=2;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',2, ...
+        'evolution','polynomial','degree',1);
+    modelSIM.seasonalb=[8 -4 3 2 0.1];
+    modelSIM.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    overmodel=struct;
+    overmodel.trend=2;
+    overmodel.s=12;
+    overmodel.seasonal=3;
+    overmodel.seasonality=struct('type','harmonic','harmonics',3, ...
+        'evolution','polynomial','degree',2);
+    overmodel.X=[];
+    overmodel.lshift=0;
+    overmodel.ARp=0;
+    overmodel.ARtentout=[];
+    [selectedModel,reducedModel]=LTStsVarSel(outSIM.y, ...
+        'model',overmodel,'nsamp',100,'plots',0,'msg',0);
+    disp(selectedModel.seasonality)
+    disp(reducedModel)
+%}
+
+%{
+    %% Variable selection with the HP trend kept fixed as a model choice.
+    % The selector tests and reduces the finite-dimensional seasonal and
+    % explanatory terms while retaining the HP trend specification.
+    rng(1)
+    T=120;
+    t=(1:T)';
+    modelSIM=struct;
+    modelSIM.trend='HP';
+    modelSIM.lambdaHP=1600;
+    modelSIM.trendb=5+0.2*t+0.01*t.^2+3*sin(2*pi*t/T);
+    modelSIM.s=12;
+    modelSIM.seasonal=2;
+    modelSIM.seasonality=struct('type','harmonic','harmonics',2, ...
+        'evolution','polynomial','degree',1);
+    modelSIM.seasonalb=[8 -4 3 2 0.08];
+    modelSIM.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    overmodel=struct;
+    overmodel.trend='HP';
+    overmodel.lambdaHP=1600;
+    overmodel.s=12;
+    overmodel.seasonal=3;
+    overmodel.seasonality=struct('type','harmonic','harmonics',3, ...
+        'evolution','polynomial','degree',1);
+    overmodel.X=[];
+    overmodel.lshift=0;
+    overmodel.ARp=0;
+    overmodel.ARtentout=[];
+    [selectedModel,reducedModel]=LTStsVarSel(outSIM.y, ...
+        'model',overmodel,'nsamp',100,'plots',0,'msg',0);
+    disp(selectedModel.trend)
+    disp(reducedModel)
+%}
+
 %% Beginning of code
 
 % Input parameters checking
@@ -492,8 +573,12 @@ end
 % Set up defaults for the over-parametrized model
 modeldef          = struct;
 modeldef.trend    = 2;        % quadratic trend
+modeldef.lambdaHP = [];
 modeldef.s        = 12;       % monthly time series
 modeldef.seasonal = 303;      % three harmonics growing cubically (B=3, G=3)
+modeldef.seasonalType = 'harmonic';
+modeldef.seasonalTimeOrder = 1;
+modeldef.seasonality = [];    % nested seasonal specification
 modeldef.X        = [];       % no extra explanatory variable
 modeldef.lshift   = 0;        % no level shift
 modeldef.ARp      = 0;        % no autoregressive component
@@ -537,6 +622,17 @@ if ~isequal(options.model,modeldef)
 end
 % and finally set the over-parametrized model to start with
 model = modeldef;
+seasonalitySpec=aux.resolveLTStsSeasonality(model);
+model.seasonal=seasonalitySpec.legacyCode;
+model.seasonalType=seasonalitySpec.type;
+model.seasonalTimeOrder=seasonalitySpec.timeOrder;
+trendSpec=aux.resolveLTStsTrend(model);
+if trendSpec.isHP
+    model.lambdaHP=trendSpec.lambda;
+    trendLabel='HP';
+else
+    trendLabel=num2str(trendSpec.order);
+end
 
 thPval = options.thPval;
 plots  = options.plots;
@@ -588,9 +684,9 @@ out_LTSts = LTSts(y,'model',model,'nsamp',nsamp,'h',h1,...
 if plots
     a=gcf;
     if isfield(model,'X')
-        title(a.Children(end),['trend =' num2str(model.trend) ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months , X = ' num2str(size(model.X,2)) ]);
+        title(a.Children(end),['trend =' trendLabel ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months , X = ' num2str(size(model.X,2)) ]);
     else
-        title(a.Children(end),['trend =' num2str(model.trend) ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months']);
+        title(a.Children(end),['trend =' trendLabel ', seas = ' num2str(model.seasonal) ' every ' num2str(model.s) ' months']);
     end
 end
 
@@ -623,12 +719,21 @@ while AllPvalSig == 0
     % The loop terminates when all p-values are smaller than thPval. In
     % this case AllPvalSig will become equal to 1
 
+    seasonalitySpec=aux.resolveLTStsSeasonality(model);
+    trendSpec=aux.resolveLTStsTrend(model);
+    if trendSpec.isHP
+        trendLabel='HP';
+    else
+        trendLabel=num2str(trendSpec.order);
+    end
     rownam=out_LTSts.Btable.Properties.RowNames;
     seqp=1:length(rownam);
 
     % Position of the last element of the trend component
     posLastTrend=max(seqp(contains(rownam,'b_trend')));
-    if posLastTrend>1
+    if trendSpec.isHP
+        LastTrendPval=0;
+    elseif posLastTrend>1
         LastTrendPval=out_LTSts.Btable{posLastTrend,'pval'};
     else
         LastTrendPval=0;
@@ -648,13 +753,18 @@ while AllPvalSig == 0
 
     posLastVarAmpl=max(seqp(contains(rownam,'b_varam')));
 
-    if ~isempty(posLastVarAmpl)
+    if ~isempty(posLastVarAmpl) && ...
+            strcmp(seasonalitySpec.type,'harmonic') && ...
+            strcmp(seasonalitySpec.evolution,'polynomial') && ...
+            seasonalitySpec.degree>0
         LastVarAmplPval=out_LTSts.Btable{posLastVarAmpl,'pval'};
     else
         LastVarAmplPval=0;
     end
 
-    if ~isempty(out_LTSts.LastHarmonicPval)
+    if strcmp(seasonalitySpec.type,'harmonic') && ...
+            strcmp(seasonalitySpec.evolution,'polynomial') && ...
+            ~isempty(out_LTSts.LastHarmonicPval)
         LastHarmonicPval=out_LTSts.LastHarmonicPval;
     else
         LastHarmonicPval=0;
@@ -700,20 +810,39 @@ while AllPvalSig == 0
                 % elseif indmaxPvalall ==2
                 % Remove from model the last term of the seasonal component, that
                 % is remove last harmonic
-                if msg==1 || plots==1
-                    tmp = num2str(model.seasonal);
-                    tmp = tmp(end);
-                    removed =['Removing harmonic number ' tmp];
-                end
-                model.seasonal= model.seasonal-1;
-                % If the last seasonal component has been removed and there
-                % are still terms of non linear seasonality, remove them
-                strseaso=num2str(model.seasonal);
-                if length(strseaso)==3 && strseaso(end)=='0'
+                if seasonalitySpec.isModern && ...
+                        strcmp(seasonalitySpec.type,'harmonic') && ...
+                        strcmp(seasonalitySpec.evolution,'polynomial')
                     if msg==1 || plots==1
-                        removed = strcat(removed,'. Removing also amplitude of all orders of seas. comp.');
+                        removed=['Removing harmonic number ' ...
+                            num2str(seasonalitySpec.harmonics)];
                     end
-                    model.seasonal=0;
+                    if seasonalitySpec.harmonics<=1
+                        model.seasonality.type='none';
+                        model.seasonal=0;
+                    else
+                        model.seasonality.harmonics= ...
+                            seasonalitySpec.harmonics-1;
+                        model.seasonal=100*seasonalitySpec.degree + ...
+                            seasonalitySpec.harmonics-1;
+                    end
+                else
+                    if msg==1 || plots==1
+                        tmp = num2str(model.seasonal);
+                        tmp = tmp(end);
+                        removed =['Removing harmonic number ' tmp];
+                    end
+                    model.seasonal= model.seasonal-1;
+                    % If the last seasonal component has been removed and
+                    % there are still nonlinear seasonal terms, remove them.
+                    strseaso=num2str(model.seasonal);
+                    if length(strseaso)==3 && strseaso(end)=='0'
+                        if msg==1 || plots==1
+                            removed = strcat(removed, ...
+                                '. Removing all seasonal amplitude terms.');
+                        end
+                        model.seasonal=0;
+                    end
                 end
             case 3
                 % Remove from model the non signif expl var
@@ -724,11 +853,24 @@ while AllPvalSig == 0
             case 4
                 % elseif indmaxPvalall ==4
                 % Remove from model the high order term of non linear seasonality
-                if msg==1 || plots==1
-                    strseaso=num2str(model.seasonal);
-                    removed = ['Removing amplitude of order ' strseaso(1) ' of seas. comp.'];
+                if seasonalitySpec.isModern && ...
+                        strcmp(seasonalitySpec.type,'harmonic') && ...
+                        strcmp(seasonalitySpec.evolution,'polynomial')
+                    if msg==1 || plots==1
+                        removed=['Removing seasonal amplitude order ' ...
+                            num2str(seasonalitySpec.degree)];
+                    end
+                    model.seasonality.degree=seasonalitySpec.degree-1;
+                    model.seasonal=100*(seasonalitySpec.degree-1) + ...
+                        seasonalitySpec.harmonics;
+                else
+                    if msg==1 || plots==1
+                        strseaso=num2str(model.seasonal);
+                        removed = ['Removing amplitude of order ' ...
+                            strseaso(1) ' of seas. comp.'];
+                    end
+                    model.seasonal= model.seasonal-100;
                 end
-                model.seasonal= model.seasonal-100;
             case 5
                 % elseif indmaxPvalall ==5
                 % Remove from model the level shift component
@@ -763,7 +905,7 @@ while AllPvalSig == 0
 
         if plots==1
             a=gcf;
-            title(a.Children(end),{['trend = ' num2str(model.trend) ...
+            title(a.Children(end),{['trend = ' trendLabel ...
                 ', seas = ' num2str(model.seasonal) ...
                 ' every ' num2str(model.s) ...
                 ' months', ', LS = ' num2str(posLS), ...
