@@ -171,6 +171,27 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               Example - 'nfore',12
 %               Data Types - double
 %
+%   validation : terminal holdout length. Nonnegative integer scalar.
+%               When validation=x>0, the last x observations of outEST.y
+%               are held out. LTSts is refitted using only the preceding
+%               observations, and forecastTS predicts the held-out period.
+%               In this mode, x sets the forecast horizon; nfore is ignored.
+%               The model structure must be supplied explicitly. If model.X
+%               is nonempty, it must contain the covariates through the end
+%               of the held-out period. These covariates are treated as
+%               known at the forecast origin, so the evaluation is
+%               conditional on their supplied values.
+%               Example - 'validation',12
+%               Data Types - double
+%
+%   fitOptions : LTSts options used for the refit. Scalar structure whose
+%               fields and values are passed to LTSts, except model and
+%               plots. The model is supplied by the model option and plots
+%               are disabled during the refit. If empty, LTSts defaults are
+%               used.
+%               Example - 'fitOptions',struct('nsamp',200,'bdp',0.25)
+%               Data Types - struct
+%
 %      conflev : confidence level for the confidence bands. Scalar.
 %                A number between 0 and 1 which defines the confidence
 %                level which is used to produce the bands. The default
@@ -196,6 +217,9 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               Tround=length(y)-mod(length(y),s);
 %               When outEST contains RowTimes from a timetable, both plots
 %               use those times and the corresponding forecast times.
+%               When validation>0, plots==1 shows the holdout observations
+%               with the refitted forecasts and confidence limits; plots==2
+%               also shows the fitted component decomposition.
 %                 Example - 'plots',1
 %                 Data Types - double
 %
@@ -244,43 +268,56 @@ function [outFORE] = forecastTS(outEST,varargin)
 %
 %     outFORE:   structure which contains the following fields:
 %
-%                outFORE.signal = vector of length (length(y)+nfore) containing
-%                   predictive values in sample and out of sample.
+%                outFORE.signal = vector containing predictive values in
+%                   sample and out of sample. Its length is length(y)+nfore
+%                   in ordinary forecasting and length(outEST.y) when
+%                   validation>0.
 %                   Predictive values = TR+SE+XAR+Xexpl+LS.
 %                   Note that  outFORE.signal =outFORE.trend+outFORE.seasonal
 %                   +outFORE.lshift+outFORE.Xexpl+outFORE.XAR. The single
 %                   components which make up the overall estimated values
 %                   are given below.
-%                outFORE.trend = vector of length (length(y)+nfore) containing
+%                outFORE.trend = vector with the same length as signal, containing
 %                   estimated trend (TR) in sample and out of sample.
 %                   For model.trend='HP', the fitted HP profile is extended
 %                   using its final slope.
 %                   If this component is not present, it is equal to 0.
-%                outFORE.seasonal = vector of length (length(y)+nfore) containing
+%                outFORE.seasonal = vector with the same length as signal, containing
 %                   estimated seasonal component (SE) in sample and out of sample.
 %                   If this component is not present, it is equal to 0.
-%                outFORE.lshift = vector of length (length(y)+nfore) containing
+%                outFORE.lshift = vector with the same length as signal, containing
 %                   level shift (LS) in sample and out of sample.
 %                   If this component is not present, it is equal to 0.
-%                outFORE.Xexpl = vector of length (length(y)+nfore)
+%                outFORE.Xexpl = vector with the same length as signal
 %                   containing the effect of the explanatory variables (Xexpl).
 %                   If this component is not present, it is equal to 0.
-%                outFORE.XAR = vector of length (length(y)+nfore)
+%                outFORE.XAR = vector with the same length as signal
 %                   containing the effect of the explanatory variables (Xexpl).
 %                   If this component is not present, it is equal to 0.
-%                outFORE.confband = matrix of size (length(y)+nfore)-by-2
+%                outFORE.confband = matrix with two columns and one row per
+%                   value in outFORE.signal
 %                   containing lower and upper confidence bands of the
 %                   forecasts. The confidence level of the bands is
-%                   specified in input parameter conflev. Note that the
-%                   first length(y) rows of this matrix are equal to NaN.
+%                   specified in input parameter conflev. Rows before the
+%                   forecast horizon are NaN.
+%                outFORE.validation = structure returned when validation>0.
+%                   It contains the held-out actual values, forecasts,
+%                   forecast errors (actual minus forecast), confidence
+%                   limits, dates, indices, and summary measures RMSE, MAE,
+%                   mean error, interval coverage and mean interval width.
+%                   The ordinary forecast fields then describe the fit to
+%                   the training prefix followed by forecasts over the
+%                   held-out observations.
 %                outFORE.hp = HP forecast metadata, including lambda and
 %                   the method used to extend the fitted trend. Present
 %                   only when model.trend='HP'.
-%               outFORE.datesnumeric = vector of length (length(y)+nfore)
+%               outFORE.datesnumeric = vector with one value per point in
+%                   outFORE.signal
 %                   containing serial dates for datetime inputs, elapsed
 %                   seconds for duration RowTimes, or time indexes when
 %                   calendar times are unavailable.
-%               outFORE.dates = vector of length (length(y)+nfore)
+%               outFORE.dates = vector with one value per point in
+%                   outFORE.signal
 %                   containing the timetable RowTimes, including the
 %                   extrapolated forecast times, when outEST was fitted to
 %                   a timetable. Otherwise it contains the dates implied by
@@ -296,8 +333,8 @@ function [outFORE] = forecastTS(outEST,varargin)
 %                       \frac{\partial \eta_i(x_i, \hat \beta)}{\partial \hat \beta_j}
 %                       \]
 %                       $j=1, 2, \ldots, p$, $i=1, 2, \ldots, T$.
-%                       The size of this matrix is:
-%                       T-by-p
+%                       The number of rows in this matrix equals the length
+%                       of outFORE.signal.
 %                       The field is present only if option
 %                       yxsave is set to 1.
 %
@@ -723,6 +760,97 @@ function [outFORE] = forecastTS(outEST,varargin)
     disp(forecastTable)
 %}
 
+%% Terminal holdout validation
+% Refit LTSts on the first 108 observations and forecast the final 12.
+% The validation structure reports forecast errors and summary measures.
+%{
+    rng(1701,'twister')
+    T=120;
+    t=(1:T)';
+    y=5+0.08*t+8*sin(2*pi*t/12)+10*randn(T,1);
+
+    modelFIT=struct('trend','HP','s',12,'seasonal',1, ...
+        'X',[],'lshift',0);
+    outFIT=LTSts(y,'model',modelFIT,'nsamp',200, ...
+        'plots','components','msg',0);
+
+    outVALID=forecastTS(outFIT,'model',modelFIT,'validation',12, ...
+        'fitOptions',struct('nsamp',200,'msg',0), ...
+        'conflev',0.95,'plots',1);
+    disp(outVALID.validation.metrics)
+%}
+
+%% Terminal holdout validation with a timetable and evolving seasonality
+% This example reserves the final two years for evaluation. forecastTS
+% refits LTSts using only the observations before the holdout, then forecasts
+% the held-out period. The timetable RowTimes are retained in the validation
+% results and are used on the plot's time axis. This is a single terminal
+% holdout, not a sequence of rolling forecast origins.
+%{
+    close all
+    rng(1801,'twister')
+    T=168;
+    s=12;
+    nTest=24;
+    t=(1:T)';
+    nYears=T/s;
+    rowTimes=datetime(2012,1,1)+calmonths((0:T-1)');
+
+    % Generate an HP trend, smoothly evolving monthly dummy seasonality,
+    % and Gaussian noise.
+    modelSIM=struct;
+    modelSIM.trend='HP';
+    modelSIM.lambdaHP=1600;
+    modelSIM.trendb=8+0.04*t+0.0002*t.^2+ ...
+        1.2*sin(2*pi*t/96);
+    modelSIM.s=s;
+    modelSIM.seasonal=1;
+    modelSIM.seasonality=struct('type','dummy', ...
+        'evolution','penalized','lambda',10,'differenceOrder',2);
+    seasonalBase=[6 -3 4 -5 1 3 -4 5 -5 3 -2];
+    seasonalSlope=[0.4 -0.3 0.2 -0.2 0.3 -0.2 0.1 -0.3 ...
+        0.2 -0.1 0.2];
+    yearCoordinate=linspace(-1,1,nYears)';
+    modelSIM.seasonalb=bsxfun(@plus,seasonalBase, ...
+        yearCoordinate*seasonalSlope);
+    modelSIM.signal2noiseratio=20;
+    outSIM=simulateTS(T,'model',modelSIM,'plots',0);
+
+    % Supply the response to LTSts as a timetable so the original monthly
+    % RowTimes are available to forecastTS during validation.
+    yTT=timetable(rowTimes,outSIM.y(:), ...
+        'VariableNames',{'Response'});
+    modelFIT=struct;
+    modelFIT.trend='HP';
+    modelFIT.lambdaHP=modelSIM.lambdaHP;
+    modelFIT.s=s;
+    modelFIT.seasonal=1;
+    modelFIT.seasonality=modelSIM.seasonality;
+    modelFIT.X=[];
+    modelFIT.lshift=0;
+    modelFIT.ARp=0;
+    modelFIT.ARtentout=[];
+    outFIT=LTSts(yTT,'model',modelFIT,'nsamp',150, ...
+        'plots',0,'msg',0);
+
+    % validation=24 makes the last 24 months unavailable to the refit.
+    % forecastTS returns their dates, forecasts, intervals, and errors.
+    outVALID=forecastTS(outFIT,'model',modelFIT, ...
+        'validation',nTest, ...
+        'fitOptions',struct('nsamp',250,'msg',0), ...
+        'conflev',0.95,'plots',1, ...
+        'titl','Timetable holdout validation');
+    validationTable=table(outVALID.validation.dates, ...
+        outVALID.validation.actual,outVALID.validation.forecast, ...
+        outVALID.validation.confband(:,1), ...
+        outVALID.validation.confband(:,2), ...
+        outVALID.validation.error, ...
+        'VariableNames',{'Date','Actual','Forecast','Lower95', ...
+        'Upper95','ActualMinusForecast'});
+    disp(validationTable)
+    disp(outVALID.validation.metrics)
+%}
+
 %% Beginning of code
 
 if nargin<1
@@ -749,17 +877,21 @@ FileNameOutput    = '';
 StartDate         = '';
 dispresults       = false;
 nfore             = 24;    % number of forecasts
+validation        = 0;     % no holdout validation
+fitOptions        = struct; % LTSts options for validation refits
 conflev           = 0.99;  % default confidence level for the forecasts
 titl              = 'Fit and forecasts from LTS'; %default title for the plot
 
 options=struct('model',modeldef,...
     'dispresults',dispresults,'nfore',nfore,'plots',plots,'titl',titl,...
-    'FileNameOutput',FileNameOutput,'StartDate',StartDate,'conflev',conflev);
+    'FileNameOutput',FileNameOutput,'StartDate',StartDate,'conflev',conflev,...
+    'validation',validation,'fitOptions',fitOptions);
 
 
 %% User options
 [varargin{:}] = convertStringsToChars(varargin{:});
 UserOptions=varargin(1:2:length(varargin));
+modelWasSupplied=any(strcmp(UserOptions,'model'));
 if ~isempty(UserOptions)
 
     % Check if number of supplied options is valid
@@ -788,6 +920,22 @@ if ~isempty(UserOptions)
     StartDate=options.StartDate;
     conflev=options.conflev;
     titl = options.titl;
+    validation=options.validation;
+    fitOptions=options.fitOptions;
+end
+
+if ~(isnumeric(validation) && isreal(validation) && isscalar(validation) && ...
+        isfinite(validation) && validation>=0 && validation==fix(validation))
+    error('FSDA:forecastTS:InvalidValidation', ...
+        'validation must be a nonnegative integer scalar.')
+end
+if ~(isstruct(fitOptions) && isscalar(fitOptions))
+    error('FSDA:forecastTS:InvalidFitOptions', ...
+        'fitOptions must be a scalar structure.')
+end
+if validation==0 && ~isempty(fieldnames(fitOptions))
+    error('FSDA:forecastTS:UnusedFitOptions', ...
+        'fitOptions can be used only when validation is positive.')
 end
 
 % Default values for the optional parameters are set inside structure
@@ -806,6 +954,244 @@ if ~isequal(options.model,modeldef)
 end
 
 model = modeldef;
+
+% Optional terminal holdout validation. The supplied LTSts output is used
+% only as a container for the original response and time index: all model
+% coefficients are re-estimated on the training prefix.
+if validation>0
+    if ~modelWasSupplied
+        error('FSDA:forecastTS:MissingValidationModel', ...
+            ['Specify the original model structure when validation is ' ...
+            'requested.'])
+    end
+
+    if ~isfield(outEST,'y') || isempty(outEST.y)
+        error('FSDA:forecastTS:MissingValidationResponse', ...
+            'outEST must contain the original response in outEST.y.')
+    end
+    yFull=outEST.y(:);
+    nFull=numel(yFull);
+    nforeValidation=validation;
+    nTrain=nFull-nforeValidation;
+    if nTrain<2
+        error('FSDA:forecastTS:InvalidValidation', ...
+            'validation must leave at least two training observations.')
+    end
+
+    if ~isempty(model.ARtentout)
+        error('FSDA:forecastTS:ValidationARTentativeOutliers', ...
+            ['Automatic validation does not accept model.ARtentout. ' ...
+            'Its fitted-value replacements must be recomputed using only ' ...
+            'the training data at each forecast origin.'])
+    end
+
+    modelForValidation=model;
+    if ~isempty(modelForValidation.seasonality) && ...
+            ~isfield(options.model,'seasonal') && ...
+            isstruct(modelForValidation.seasonality) && ...
+            isscalar(modelForValidation.seasonality) && ...
+            ~isfield(modelForValidation.seasonality,'harmonics')
+        % Match LTSts' default harmonic count for nested seasonal models.
+        modelForValidation.seasonal=1;
+    end
+    validationSeasonality=aux.resolveLTStsSeasonality(modelForValidation);
+    if ~isfield(options.model,'seasonal') && ...
+            isempty(modelForValidation.seasonal) && ...
+            ~validationSeasonality.isModern && ...
+            validationSeasonality.isDummy
+        modelForValidation.seasonal=1;
+        validationSeasonality=aux.resolveLTStsSeasonality(modelForValidation);
+    end
+    modelForValidation.seasonal=validationSeasonality.legacyCode;
+    modelForValidation.seasonalType=validationSeasonality.type;
+    modelForValidation.seasonalTimeOrder=validationSeasonality.timeOrder;
+
+    modelTrain=modelForValidation;
+    modelForecast=modelForValidation;
+    if ~isempty(model.X)
+        if ~(isnumeric(model.X) && ismatrix(model.X) && ...
+                size(model.X,1)>=nFull)
+            error('FSDA:forecastTS:InvalidValidationX', ...
+                ['For validation, nonempty model.X must be a numeric ' ...
+                'matrix with at least one row per observation in outEST.y.'])
+        end
+        modelForecast.X=model.X(1:nFull,:);
+        modelTrain.X=model.X(1:nTrain,:);
+    end
+
+    % Candidate level shifts after the training origin are unavailable.
+    if isnumeric(modelTrain.lshift) && isvector(modelTrain.lshift) && ...
+            ~isempty(modelTrain.lshift) && all(modelTrain.lshift(:)>0)
+        availableShiftPositions=modelTrain.lshift( ...
+            modelTrain.lshift<=nTrain);
+        if isempty(availableShiftPositions)
+            error('FSDA:forecastTS:ValidationLSOutsideTraining', ...
+                ['All fixed level-shift candidate positions are after the ' ...
+                'validation origin. Use candidate positions within the ' ...
+                'training prefix or set model.lshift=-1.'])
+        end
+        modelTrain.lshift=availableShiftPositions;
+    elseif isempty(modelTrain.lshift)
+        modelTrain.lshift=0;
+    end
+
+    fitOptionNames=fieldnames(fitOptions);
+    if any(strcmpi(fitOptionNames,'model'))
+        error('FSDA:forecastTS:InvalidFitOptions', ...
+            'Specify the model through the model option, not fitOptions.model.')
+    end
+    if isfield(fitOptions,'intercept') && ...
+            ~(isscalar(fitOptions.intercept) && ...
+            (isequal(fitOptions.intercept,true) || ...
+            (isnumeric(fitOptions.intercept) && ...
+            fitOptions.intercept==1)))
+        error('FSDA:forecastTS:InvalidFitOptions', ...
+            ['forecastTS validation requires intercept=true because its ' ...
+            'forecast design includes the model level.'])
+    end
+    fitOptionValues=struct2cell(fitOptions);
+    fitArgs=cell(1,2*numel(fitOptionNames));
+    fitArgs(1:2:end)=fitOptionNames';
+    fitArgs(2:2:end)=fitOptionValues';
+    % Plots are suppressed while fitting each validation model.
+    fitArgs=[fitArgs {'plots',0,'model',modelTrain}];
+
+    if isfield(outEST,'rowTimes') && ~isempty(outEST.rowTimes)
+        rowTimes=outEST.rowTimes(:);
+        if numel(rowTimes)~=nFull
+            error('FSDA:forecastTS:InvalidRowTimes', ...
+                'outEST.rowTimes must have the same length as outEST.y.')
+        end
+        yTraining=timetable(rowTimes(1:nTrain),yFull(1:nTrain), ...
+            'VariableNames',{'Response'});
+    else
+        rowTimes=[];
+        yTraining=yFull(1:nTrain);
+    end
+
+    outTrain=LTSts(yTraining,fitArgs{:});
+    outFORE=forecastTS(outTrain,'model',modelForecast, ...
+        'nfore',nforeValidation,'conflev',conflev,'plots',0, ...
+        'titl',titl,'StartDate',StartDate,'FileNameOutput',FileNameOutput, ...
+        'dispresults',dispresults);
+
+    validationIndex=(nTrain+1:nFull)';
+    actual=yFull(validationIndex);
+    forecast=outFORE.signal(validationIndex);
+    forecastError=actual-forecast;
+    forecastBand=outFORE.confband(validationIndex,:);
+    validPair=isfinite(actual) & isfinite(forecast);
+    validBand=validPair & all(isfinite(forecastBand),2);
+
+    if any(validPair)
+        rmse=sqrt(mean(forecastError(validPair).^2));
+        mae=mean(abs(forecastError(validPair)));
+        meanError=mean(forecastError(validPair));
+    else
+        rmse=NaN;
+        mae=NaN;
+        meanError=NaN;
+    end
+    if any(validBand)
+        intervalCoverage=mean(actual(validBand)>=forecastBand(validBand,1) & ...
+            actual(validBand)<=forecastBand(validBand,2));
+        meanIntervalWidth=mean(forecastBand(validBand,2)- ...
+            forecastBand(validBand,1));
+    else
+        intervalCoverage=NaN;
+        meanIntervalWidth=NaN;
+    end
+
+    % Use the actual held-out RowTimes rather than extrapolated times.
+    if ~isempty(rowTimes)
+        outFORE.dates=rowTimes;
+        if isdatetime(rowTimes)
+            outFORE.datesnumeric=datenum(rowTimes);
+        else
+            outFORE.datesnumeric=seconds(rowTimes);
+        end
+    end
+    validationDates=outFORE.dates(validationIndex);
+    outFORE.validation=struct('trainingSize',nTrain, ...
+        'horizon',nforeValidation,'indices',validationIndex, ...
+        'dates',validationDates,'actual',actual,'forecast',forecast, ...
+        'error',forecastError,'confband',forecastBand, ...
+        'metrics',struct('n',sum(validPair),'RMSE',rmse,'MAE',mae, ...
+        'MeanError',meanError,'IntervalCoverage',intervalCoverage, ...
+        'nInterval',sum(validBand), ...
+        'MeanIntervalWidth',meanIntervalWidth), ...
+        'fitOptions',fitOptions);
+
+    if plots==1 || plots==2
+        figure('Name',[char(titl) ' - validation'],'NumberTitle','off');
+        set(gcf,'Tag','forecastTS')
+        hold on
+        validationX=outFORE.datesnumeric(:);
+        plot(validationX(1:nTrain),yFull(1:nTrain),'k-', ...
+            'DisplayName','Training observations');
+        plot(validationX(1:nTrain),outFORE.signal(1:nTrain),'b--', ...
+            'DisplayName','Fitted values');
+        plot(validationX(validationIndex),actual,'ko', ...
+            'MarkerFaceColor','w','DisplayName','Held-out observations');
+        plot(validationX(validationIndex),forecast,'r-', ...
+            'LineWidth',1.4,'DisplayName','Forecast');
+        hBand=plot(validationX(validationIndex),forecastBand,'r--', ...
+            'DisplayName',[num2str(100*conflev) '% confidence limits']);
+        if numel(hBand)>1
+            set(hBand(2:end),'HandleVisibility','off')
+        end
+        xline(validationX(nTrain),'Color',[0.4 0.4 0.4], ...
+            'HandleVisibility','off');
+        grid on
+        if isdatetime(outFORE.dates)
+            datetick('x','mmm-yy')
+            xlabel('Time')
+        elseif isduration(outFORE.dates)
+            xlabel('Time (seconds)')
+        else
+            xlabel('Time index')
+        end
+        ylabel('Series value')
+        title([char(titl) ' - terminal holdout validation'], ...
+            'Interpreter','none')
+        legend('Location','best')
+
+        if plots==2
+            componentValues={outFORE.trend,outFORE.seasonal, ...
+                outFORE.Xexpl,outFORE.XAR,outFORE.lshift};
+            componentLabels={'Trend','Seasonal', ...
+                'Explanatory-variable contribution', ...
+                'Autoregressive contribution','Level shift'};
+            componentAvailable=[true,numel(outFORE.seasonal)>1, ...
+                numel(outFORE.Xexpl)>1,numel(outFORE.XAR)>1, ...
+                numel(outFORE.lshift)>1];
+            componentValues=componentValues(componentAvailable);
+            componentLabels=componentLabels(componentAvailable);
+            figure('Name',[char(titl) ' - validation decomposition'], ...
+                'NumberTitle','off');
+            set(gcf,'Tag','decompTS')
+            tiledlayout(numel(componentValues),1,'TileSpacing','compact');
+            for ic=1:numel(componentValues)
+                nexttile
+                plot(validationX,componentValues{ic},'LineWidth',1.1)
+                xline(validationX(nTrain),'Color',[0.4 0.4 0.4]);
+                if isdatetime(outFORE.dates)
+                    datetick('x','mmm-yy')
+                end
+                ylabel(componentLabels{ic},'Interpreter','none')
+                grid on
+            end
+            if isdatetime(outFORE.dates)
+                xlabel('Time')
+            elseif isduration(outFORE.dates)
+                xlabel('Time (seconds)')
+            else
+                xlabel('Time index')
+            end
+        end
+    end
+    return
+end
 modelForSeasonality=model;
 if ~isempty(model.seasonality) && ...
         ~isfield(options.model,'seasonal') && ...
