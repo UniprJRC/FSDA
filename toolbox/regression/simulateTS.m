@@ -740,20 +740,67 @@ if ~isempty(trend)
         elseif isvector(trendb) && numel(trendb)==2
             yhattrend=Seq(:,1:2)*trendb(:);
         else
-            error('FSDA:simulateTS:WrongInput', ...
-                ['For an HP trend, model.trendb must contain either a ' ...
-                'T-element trend profile or [level slope].'])
+            trendbDescription=formatCoefficientVector('trendb',trendb);
+            error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+                ['The requested trend is an HP trend. model.trendb must ' ...
+                'contain either a T=%d-element trend profile or the two ' ...
+                'coefficients [level, slope].\n' ...
+                '\nReceived %d coefficients: %s.\n' ...
+                'Provide trendb as a T-element profile or [level, slope].'], ...
+                T,numel(trendb),trendbDescription),80))
         end
         model.trendb=trendb;
         model.lambdaHP=trendSpec.lambda;
     else
         if isempty(trendb)
-            error('FSDA:simulateTS:WrongInput', ...
-                'Specify trendb when a numeric trend order is supplied.')
+            error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+                ['The requested trend has polynomial degree %d and ' ...
+                'requires %d coefficients.\n' ...
+                'Expected form: %s.\n' ...
+                '\nReceived trendb = [].\n' ...
+                'Provide trendb = %s.'], ...
+                trendSpec.order,trendSpec.order+1, ...
+                polynomialCoefficientTemplate(trendSpec.order), ...
+                polynomialCoefficientVectorTemplate(trendSpec.order+1)),80))
         end
         if numel(trendb)~=trendSpec.order+1
+            expectedTrendCoefficients=trendSpec.order+1;
+            if numel(trendb)>expectedTrendCoefficients
+                usedTrendb=trendb(1:expectedTrendCoefficients);
+                trendFormula=polynomialCoefficientFormula(usedTrendb,'t');
+                unusedTrendb=formatUnusedCoefficients( ...
+                    'trendb',trendb,expectedTrendCoefficients+1);
+                errorMessage=sprintf([ ...
+                    'The requested trend has polynomial degree %d and ' ...
+                    'requires %d coefficients.\n' ...
+                    'The trend is specified as %s.\n\n' ...
+                    '%s\n\n' ...
+                    'Provide trendb = %s.'], ...
+                    trendSpec.order,expectedTrendCoefficients, ...
+                    trendFormula,unusedTrendb, ...
+                    polynomialCoefficientVectorTemplate( ...
+                    expectedTrendCoefficients));
+            else
+                missingTrendb=expectedTrendCoefficients-numel(trendb);
+                missingTrendTerms=polynomialMissingCoefficientDescription( ...
+                    trendb,trendSpec.order);
+                errorMessage=sprintf([ ...
+                    'The requested trend has polynomial degree %d and ' ...
+                    'requires %d coefficients, but trendb contains %d.\n' ...
+                    'Expected form: %s.\n\n' ...
+                    'The supplied coefficients specify %s.\n' ...
+                    'Missing %d coefficient(s): %s.\n' ...
+                    '\n' ...
+                    'Provide trendb = %s.'], ...
+                    trendSpec.order,expectedTrendCoefficients,numel(trendb), ...
+                    polynomialCoefficientTemplate(trendSpec.order), ...
+                    polynomialCoefficientFormula(trendb,'t'), ...
+                    missingTrendb,missingTrendTerms, ...
+                    polynomialCoefficientVectorTemplate( ...
+                    expectedTrendCoefficients));
+            end
             error('FSDA:simulateTS:WrongInput', ...
-                'The trend order does not match the length of trendb.')
+                '%s',wrapErrorMessage(errorMessage,80))
         end
         Xtrend = Seq(:,1:trendSpec.order+1);
         yhattrend=Xtrend*trendb(:);
@@ -761,8 +808,10 @@ if ~isempty(trend)
 else
     % Controls on the trend component
     if ~isempty(trendb)
-        disp('Warning: option trend has been specified, but the beta coefficients for the trend have not been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['A trend is not requested, but trendb contains %d coefficient(s): %s.\n' ...
+            'These coefficients are unused.\n\nSpecify model.trend or set trendb = [].'], ...
+            numel(trendb),formatCoefficientVector('trendb',trendb)),80))
     end
 
     Xtrend=Seq(:,1);
@@ -786,31 +835,84 @@ end
 if nocheck == false
     % Controls on the explanatory variables component.
     if isempty(X) && ~isempty(Xb)
-        disp('Warning: option X has not been specified, but the beta coefficients for the explanatory variables have been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['No explanatory-variable columns are requested because model.X is empty.\n' ...
+            'All %d coefficient(s) in %s are unused.\n\n' ...
+            'Specify model.X with one column per coefficient, or set model.Xb = [].'], ...
+            numel(Xb),formatCoefficientVector('model.Xb',Xb)),80))
     end
 
     if isempty(Xb) && ~isempty(X)
-        disp('Warning: option X has been specified, but the beta coefficients for the explanatory variables have not been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['The requested explanatory-variable component has %d column(s) ' ...
+            'and requires one coefficient per column.\n' ...
+            '\nMissing coefficients: %s.\n\n' ...
+            'Provide model.Xb = %s.'], ...
+            nexpl,formatMissingDesignCoefficients('Xb',nexpl,'X'), ...
+            coefficientVectorTemplate(nexpl)),80))
     end
 
-    if ~isempty(X) && length(Xb)~=nexpl
-        % Define matrix which contains explanatory variables.
-        disp(['Warning: option X has been specified, but the length of ' ...
-            'beta coefficients for X is not in agreeement'])
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+    if ~isempty(X) && numel(Xb)~=nexpl
+        if numel(Xb)>nexpl
+            unusedXb=formatUnusedCoefficients('Xb',Xb,nexpl+1);
+            xFormula=explanatoryCoefficientFormula(X,Xb(1:nexpl));
+            errorMessage=sprintf([ ...
+                'The requested explanatory-variable component has %d column(s) ' ...
+                'and requires %d coefficients.\n' ...
+                'The supplied coefficients specify %s.\n\n' ...
+                '%s\n\n' ...
+                'Provide model.Xb = %s.'], ...
+                nexpl,nexpl,xFormula,unusedXb,coefficientVectorTemplate(nexpl));
+        else
+            missingXb=formatMissingDesignCoefficients( ...
+                'Xb',nexpl,'X',numel(Xb)+1);
+            errorMessage=sprintf([ ...
+                'The requested explanatory-variable component has %d column(s) ' ...
+                'and requires %d coefficients, but Xb contains %d.\n' ...
+                '\n' ...
+                'The supplied coefficients specify %s.\n' ...
+                'Missing coefficient(s): %s.\n' ...
+                '\nProvide model.Xb = %s.'], ...
+                nexpl,nexpl,numel(Xb), ...
+                explanatoryCoefficientFormula(X,Xb),missingXb, ...
+                coefficientVectorTemplate(nexpl));
+        end
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(errorMessage,80))
     end
 
     % Controls on level shift component.
     if isempty(lshift) && ~isempty(lshiftb)
-        disp('Warning: option lshift has not been specified, but the beta coefficient for the level shift has been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['A level shift is not requested because model.lshift is empty.\n' ...
+            'The coefficient(s) in %s are unused.\n\n' ...
+            'Specify model.lshift or set model.lshiftb = [].'], ...
+            formatCoefficientVector('model.lshiftb',lshiftb)),80))
     end
 
     if isempty(lshiftb) && ~isempty(lshift)
-        disp('Warning: option lshift has been, specified but the beta coefficient for the level shift has not been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['The requested level shift at position %g requires one scalar ' ...
+            'coefficient, model.lshiftb.\n' ...
+            '\nMissing coefficient: lshiftb(1), the level-shift magnitude.\n\n' ...
+            'Provide model.lshiftb = betaLS.'],lshift),80))
+    end
+
+    if ~isempty(lshiftb) && numel(lshiftb)~=1
+        if numel(lshiftb)>1
+            unusedLshiftb=formatUnusedCoefficients('lshiftb',lshiftb,2);
+            error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+                ['The requested level shift at position %g has one level-shift ' ...
+                'term and requires a scalar coefficient.\n' ...
+                'The level shift is specified using lshiftb(1) = %s.\n' ...
+                '\n%s\n\n' ...
+                'Provide model.lshiftb = betaLS.'], ...
+                lshift,formatCoefficientValue(lshiftb(1)),unusedLshiftb),80))
+        else
+            error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+                ['The requested level shift requires one scalar coefficient, ' ...
+                'but model.lshiftb has an invalid size.\n' ...
+                'Provide model.lshiftb = betaLS.']),80))
+        end
     end
 
     if ~isempty(lshift) && lshift<=1 && lshift> T
@@ -940,9 +1042,9 @@ end
 
 if seasonalPenaltyActive && ~isempty(seasonalb) && ~isvector(seasonalb)
     if ~isequal(size(seasonalb),[nYears seasonalBasisDimension])
-        error('FSDA:simulateTS:WrongInput', ...
-            ['For penalized seasonality, a seasonal coefficient matrix ' ...
-            'must have one row per year and one column per basis term.'])
+        error('FSDA:simulateTS:WrongInput','%s', ...
+            wrapErrorMessage(seasonalCoefficientShapeMessage( ...
+            seasonalitySpec,s,T,nYears,seasonalBasisDimension,seasonalb),80))
     end
     seasonalb=reshape(seasonalb',[],1);
 end
@@ -950,43 +1052,75 @@ end
 if nocheck == false
     % Controls on the seasonal component.
     if isempty(seasonal) && ~isempty(seasonalb)
-        disp('Warning: option seasonal has been specified, but the beta coefficients for the seasonal have not been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s', ...
+            wrapErrorMessage(seasonalNotRequestedMessage(seasonalb),80))
     end
 
     if isempty(seasonalb) && ~isempty(seasonal)
-        disp('Warning: option seasonal has not been specified, but the beta coefficients for the seasonal have been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s', ...
+            wrapErrorMessage(seasonalCoefficientMismatchMessage(seasonalitySpec,s,T,nYears, ...
+            nseaso,varampl,seasonalBasisDimension,seasonalPenaltyActive, ...
+            seasonalb),80))
     end
 
-    if ~isempty(seasonal) && length(seasonalb)~=nseaso+varampl
-        % Define matrix which contains linear.
-        disp(['Warning: option seasonal has been specified, but the length of ' ...
-            'beta coefficients for the seasonal component is not in agreeement'])
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+    if ~isempty(seasonal) && numel(seasonalb)~=nseaso+varampl
+        error('FSDA:simulateTS:WrongInput','%s', ...
+            wrapErrorMessage(seasonalCoefficientMismatchMessage(seasonalitySpec,s,T,nYears, ...
+            nseaso,varampl,seasonalBasisDimension,seasonalPenaltyActive, ...
+            seasonalb),80))
     end
 end
 
 
 %% checks on the AR component
-if ARp==0; ARp=[]; end
+if isscalar(ARp) && ARp==0; ARp=[]; end
 if nocheck == false
     % Controls on the AR component.
     if isempty(ARp) && ~isempty(ARb)
-        disp('Warning: option ARp has been specified, but the beta coefficients for the autoregressive terms have not been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['No autoregressive lags are requested because model.ARp is empty.\n' ...
+            'All %d coefficient(s) in %s are unused.\n\n' ...
+            'Specify model.ARp or set model.ARb = [].'], ...
+            numel(ARb),formatCoefficientVector('model.ARb',ARb)),80))
     end
 
     if isempty(ARb) && ~isempty(ARp)
-        disp('Warning: option seasonal has not been specified, but the beta coefficients for the seasonal have been specified')
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(sprintf( ...
+            ['The requested autoregressive component has lags %s and requires ' ...
+            'one coefficient per lag.\n' ...
+            '\nMissing coefficients: %s.\n\n' ...
+            'Provide model.ARb = %s in the same order as model.ARp.'], ...
+            mat2str(ARp(:).'),formatARMissingCoefficients(ARp,1), ...
+            formatARCoefficientTemplate(ARp)),80))
     end
 
-    if ~isempty(ARp) && length(ARb)~=length(ARp)
-        % Define matrix which contains linear.
-        disp(['Warning: option ARp has been specified, but the length of ' ...
-            'beta coefficients for the autoregressive component is not in agreeement'])
-        error('FSDA:simulateTS:WrongInput','Specify the requested component together with the requested coefficients')
+    if ~isempty(ARp) && numel(ARb)~=numel(ARp)
+        if numel(ARb)>numel(ARp)
+            unusedARb=formatUnusedCoefficients('ARb',ARb,numel(ARp)+1);
+            usedARb=ARb(1:numel(ARp));
+            arFormula=arCoefficientFormula(ARp,usedARb,ARIMAX);
+            errorMessage=sprintf([ ...
+                'The requested autoregressive component has %d lag(s) and ' ...
+                'requires %d coefficients.\n' ...
+                'The AR component is specified as %s.\n\n' ...
+                '%s\n\n' ...
+                'Provide model.ARb = %s in the same order as model.ARp.'], ...
+                numel(ARp),numel(ARp),arFormula,unusedARb, ...
+                formatARCoefficientTemplate(ARp));
+        else
+            missingARb=formatARMissingCoefficients(ARp,numel(ARb)+1);
+            errorMessage=sprintf([ ...
+                'The requested autoregressive component has %d lag(s) and ' ...
+                'requires %d coefficients, but ARb contains %d.\n' ...
+                '\n' ...
+                'The supplied coefficients specify %s.\n' ...
+                'Missing coefficient(s): %s.\n' ...
+                '\nProvide model.ARb = %s in the same order as model.ARp.'], ...
+                numel(ARp),numel(ARp),numel(ARb), ...
+                arCoefficientFormula(ARp,ARb,ARIMAX),missingARb, ...
+                formatARCoefficientTemplate(ARp));
+        end
+        error('FSDA:simulateTS:WrongInput','%s',wrapErrorMessage(errorMessage,80))
     end
 end
 
@@ -1387,6 +1521,781 @@ end
         minV = min(minmaxout(:,1),[],'omitnan');
         maxV = max(minmaxout(:,2),[],'omitnan');
     end
+end
+
+
+function text=formatCoefficientVector(fieldName,coefficients)
+text=[fieldName ' = ' formatCoefficientArray(coefficients)];
+end
+
+function text=formatCoefficientArray(coefficients)
+if isnumeric(coefficients) || islogical(coefficients)
+    text=mat2str(coefficients(:).',15);
+elseif ischar(coefficients)
+    text=['''' coefficients ''''];
+else
+    text=['<' class(coefficients) ' value>'];
+end
+end
+
+function text=formatCoefficientValue(value)
+if isnumeric(value) && isscalar(value) && isreal(value) && isfinite(value)
+    text=sprintf('%.15g',value);
+elseif isnumeric(value) || islogical(value)
+    text=mat2str(value,15);
+else
+    text=['<' class(value) ' value>'];
+end
+end
+
+function text=formatUnusedCoefficients(fieldName,coefficients,firstUnused)
+values=coefficients(:);
+lastUnused=numel(values);
+if firstUnused>lastUnused
+    text='No unused coefficients.';
+    return
+end
+if lastUnused-firstUnused+1<=8
+    entries=cell(1,lastUnused-firstUnused+1);
+    for j=firstUnused:lastUnused
+        entries{j-firstUnused+1}=sprintf('%s(%d) = %s', ...
+            fieldName,j,formatCoefficientValue(values(j)));
+    end
+    text=['Unused coefficient(s): ' strjoin(entries,', ') '.'];
+else
+    text=sprintf('Unused coefficients %s(%d:%d) = %s.', ...
+        fieldName,firstUnused,lastUnused, ...
+        formatCoefficientArray(values(firstUnused:lastUnused)));
+end
+end
+
+function text=coefficientVectorTemplate(numberCoefficients)
+if numberCoefficients==0
+    text='[]';
+elseif numberCoefficients<=6
+    names=cell(1,numberCoefficients);
+    for j=1:numberCoefficients
+        names{j}=sprintf('beta%d',j);
+    end
+    text=['[' strjoin(names,', ') ']'];
+else
+    text=sprintf('[beta1, beta2, ..., beta%d]',numberCoefficients);
+end
+end
+
+function text=polynomialCoefficientVectorTemplate(degreePlusOne)
+if degreePlusOne<=6
+    names=cell(1,degreePlusOne);
+    for j=1:degreePlusOne
+        names{j}=sprintf('beta%d',j);
+    end
+    text=['[' strjoin(names,', ') ']'];
+else
+    text=sprintf('[beta1, beta2, ..., beta%d]',degreePlusOne);
+end
+end
+
+function text=polynomialCoefficientTemplate(degree)
+terms=cell(1,degree+1);
+for j=0:degree
+    if j==0
+        terms{j+1}=sprintf('beta%d',j+1);
+    elseif j==1
+        terms{j+1}=sprintf('beta%d*t',j+1);
+    else
+        terms{j+1}=sprintf('beta%d*t^%d',j+1,j);
+    end
+end
+text=strjoin(terms,' + ');
+end
+
+function text=polynomialMissingCoefficientDescription(coefficients,degree)
+firstMissing=numel(coefficients)+1;
+lastExpected=degree+1;
+terms=cell(1,lastExpected-firstMissing+1);
+for index=firstMissing:lastExpected
+    power=index-1;
+    if power==0
+        term='constant term';
+    elseif power==1
+        term='t term';
+    else
+        term=sprintf('t^%d term',power);
+    end
+    terms{index-firstMissing+1}=sprintf('trendb(%d) for the %s', ...
+        index,term);
+end
+text=strjoin(terms,', ');
+end
+
+function text=polynomialCoefficientFormula(coefficients,variable)
+coefficients=coefficients(:);
+terms={};
+for index=1:numel(coefficients)
+    value=coefficients(index);
+    if isreal(value) && value==0
+        continue
+    end
+    power=index-1;
+    if power==0
+        basis='';
+    elseif power==1
+        basis=variable;
+    else
+        basis=sprintf('%s^%d',variable,power);
+    end
+    term=numericCoefficientTerm(value,basis);
+    if isempty(terms)
+        if isreal(value) && value<0
+            terms{end+1}=['-' term]; %#ok<AGROW>
+        else
+            terms{end+1}=term; %#ok<AGROW>
+        end
+    elseif isreal(value) && value<0
+        terms{end+1}=[' - ' term]; %#ok<AGROW>
+    else
+        terms{end+1}=[' + ' term]; %#ok<AGROW>
+    end
+end
+if isempty(terms)
+    text='0';
+else
+    text=[terms{:}];
+end
+end
+
+function text=numericCoefficientTerm(value,basis)
+valueText=formatCoefficientValue(abs(value));
+if isempty(basis)
+    text=valueText;
+else
+    text=[valueText '*' basis];
+end
+end
+
+function text=formatMissingDesignCoefficients(fieldName,numberColumns,designName,firstMissing)
+if nargin<4
+    firstMissing=1;
+end
+lastMissing=numberColumns;
+if firstMissing>lastMissing
+    text='none';
+elseif lastMissing-firstMissing+1<=8
+    entries=cell(1,lastMissing-firstMissing+1);
+    for index=firstMissing:lastMissing
+        entries{index-firstMissing+1}=sprintf( ...
+            '%s(%d) for %s(:,%d)',fieldName,index,designName,index);
+    end
+    text=strjoin(entries,', ');
+else
+    text=sprintf('%s(%d:%d), one coefficient for each remaining column of %s', ...
+        fieldName,firstMissing,lastMissing,designName);
+end
+end
+
+function text=explanatoryCoefficientFormula(X,coefficients)
+coefficients=coefficients(:);
+numberTerms=min(size(X,2),numel(coefficients));
+terms=cell(1,numberTerms);
+for index=1:numberTerms
+    terms{index}=numericCoefficientTerm(coefficients(index), ...
+        sprintf('X(:,%d)',index));
+end
+text=joinSignedTerms(terms,coefficients(1:numberTerms));
+if isempty(text)
+    text='0';
+end
+end
+
+function text=joinSignedTerms(terms,coefficients)
+if isempty(terms)
+    text='';
+    return
+end
+text=terms{1};
+if isreal(coefficients(1)) && coefficients(1)<0
+    text=['-' text];
+end
+for index=2:numel(terms)
+    if isreal(coefficients(index)) && coefficients(index)<0
+        text=[text ' - ' terms{index}]; %#ok<AGROW>
+    else
+        text=[text ' + ' terms{index}]; %#ok<AGROW>
+    end
+end
+end
+
+function text=formatARMissingCoefficients(ARp,firstMissing)
+lastMissing=numel(ARp);
+if firstMissing>lastMissing
+    text='none';
+elseif lastMissing-firstMissing+1<=8
+    entries=cell(1,lastMissing-firstMissing+1);
+    for index=firstMissing:lastMissing
+        entries{index-firstMissing+1}=sprintf( ...
+            'ARb(%d) is paired with lag %g (model.ARp(%d))', ...
+            index,ARp(index),index);
+    end
+    text=strjoin(entries,', ');
+else
+    text=sprintf('ARb(%d:%d), corresponding to the remaining lags in model.ARp', ...
+        firstMissing,lastMissing);
+end
+end
+
+function text=formatARCoefficientTemplate(ARp)
+names=cell(1,numel(ARp));
+for index=1:numel(ARp)
+    names{index}=sprintf('phi_%g',ARp(index));
+end
+if isempty(names)
+    text='[]';
+elseif numel(names)<=6
+    text=['[' strjoin(names,', ') ']'];
+else
+    text=sprintf('[phi_%g, phi_%g, ..., phi_%g]', ...
+        ARp(1),ARp(2),ARp(end));
+end
+end
+
+function text=arCoefficientFormula(ARp,coefficients,ARIMAX)
+coefficients=coefficients(:);
+numberTerms=min(numel(ARp),numel(coefficients));
+if ARIMAX
+    lagVariable='y';
+else
+    lagVariable='e';
+end
+terms=cell(1,numberTerms);
+for index=1:numberTerms
+    terms{index}=numericCoefficientTerm(coefficients(index), ...
+        sprintf('%s(t-%g)',lagVariable,ARp(index)));
+end
+text=joinSignedTerms(terms,coefficients(1:numberTerms));
+if isempty(text)
+    text='0';
+end
+end
+
+function text=seasonalNotRequestedMessage(seasonalb)
+text=sprintf([ ...
+    'The requested seasonal specification has no seasonal component.\n' ...
+    'All %d coefficient(s) in %s are unused.\n\n' ...
+    'Specify a seasonal component or set model.seasonalb = [].'], ...
+    numel(seasonalb),formatCoefficientVector('model.seasonalb',seasonalb));
+end
+
+function info=seasonalCoefficientInfo(seasonalitySpec,s,T,nYears, ...
+    nseaso,varampl,seasonalBasisDimension,seasonalPenaltyActive)
+info=struct;
+info.s=s;
+info.T=T;
+info.nYears=nYears;
+info.isDummy=seasonalitySpec.isDummy;
+info.isPenalized=seasonalPenaltyActive;
+info.harmonics=seasonalitySpec.harmonics;
+info.degree=seasonalitySpec.timeOrder;
+info.nBasis=seasonalBasisDimension;
+info.nHarmonicCoefficients=nseaso;
+info.kind='harmonic';
+
+if info.isPenalized
+    info.kind='penalized';
+    info.expectedCount=nYears*seasonalBasisDimension;
+    if info.isDummy
+        component='dummy seasonal profiles';
+        basis='centered seasonal contrasts';
+    else
+        component=sprintf('%d-harmonic seasonal profiles',info.harmonics);
+        basis='harmonic basis coefficients';
+    end
+    info.description=sprintf( ...
+        'period s=%g, %s with penalized year-to-year evolution', ...
+        s,component);
+    info.form=sprintf([ ...
+        'seasonal(t) is the seasonal-basis profile for year(t) and ' ...
+        'phase(t), using %s'],basis);
+    info.template=sprintf([ ...
+        'a %d-by-%d matrix (years by seasonal-basis coefficients), or ' ...
+        'a vector of %d entries in year-block order'], ...
+        nYears,seasonalBasisDimension,info.expectedCount);
+elseif info.isDummy
+    info.kind='dummy';
+    info.degree=seasonalitySpec.timeOrder;
+    ncontrast=s-1;
+    info.nBasis=ncontrast;
+    info.expectedCount=ncontrast*(info.degree+1);
+    if info.degree==0
+        evolution='fixed';
+    else
+        evolution=sprintf('polynomial evolution of degree %d',info.degree);
+    end
+    info.description=sprintf( ...
+        'period s=%g, dummy seasonality with %s',s,evolution);
+    degreeTerms=cell(1,info.degree+1);
+    for j=0:info.degree
+        if j==0
+            degreeTerms{j+1}='beta_0';
+        elseif j==1
+            degreeTerms{j+1}='u(t)*beta_1';
+        else
+            degreeTerms{j+1}=sprintf('u(t)^%d*beta_%d',j,j);
+        end
+    end
+    info.form=sprintf([ ...
+        'seasonal(t) = C(phase(t),:) * (%s), where C is the centered ' ...
+        'seasonal-contrast basis'],strjoin(degreeTerms,' + '));
+    info.template=sprintf([ ...
+        'a vector of %d coefficients in degree-block order, with %d ' ...
+        'centered contrast coefficients per degree block'], ...
+        info.expectedCount,ncontrast);
+    info.provide=sprintf('seasonalb = %s in degree-block order', ...
+        coefficientVectorTemplate(info.expectedCount));
+else
+    info.kind='harmonic';
+    info.degree=varampl;
+    info.expectedCount=nseaso+varampl;
+    if info.degree==0
+        evolution='fixed';
+    else
+        evolution=sprintf('polynomial evolution of degree %d',info.degree);
+    end
+    info.description=sprintf( ...
+        'period s=%g, harmonic seasonality with %s and %s profile', ...
+        s,harmonicCountDescription(info.harmonics),evolution);
+    harmonicForm=harmonicSeasonalFormulaTemplate(s,info.harmonics);
+    if info.degree==0
+        info.form=harmonicForm;
+    else
+        amplitudeTerms=cell(1,info.degree+1);
+        amplitudeTerms{1}='1';
+        for j=1:info.degree
+            powerName=sprintf('beta%d',nseaso+j);
+            if j==1
+                amplitudeTerms{j+1}=[powerName '*t'];
+            else
+                amplitudeTerms{j+1}=sprintf('%s*t^%d',powerName,j);
+            end
+        end
+        info.form=sprintf('(%s) * (%s)', ...
+            strjoin(amplitudeTerms,' + '),harmonicForm);
+    end
+    info.template=coefficientVectorTemplate(info.expectedCount);
+    info.provide=['seasonalb = ' info.template];
+end
+if info.isPenalized
+    info.provide=sprintf([ ...
+        'model.seasonalb as a %d-by-%d matrix or a %d-entry vector ' ...
+        'in year-block order'],nYears,seasonalBasisDimension, ...
+        info.expectedCount);
+end
+end
+
+function text=seasonalCoefficientMismatchMessage(seasonalitySpec,s,T,nYears, ...
+    nseaso,varampl,seasonalBasisDimension,seasonalPenaltyActive,seasonalb)
+info=seasonalCoefficientInfo(seasonalitySpec,s,T,nYears,nseaso,varampl, ...
+    seasonalBasisDimension,seasonalPenaltyActive);
+received=numel(seasonalb);
+if received<info.expectedCount
+    missing=seasonalMissingCoefficientDescription(info,received+1);
+    countExplanation=seasonalCoefficientCountExplanation(info);
+    if received==0
+        suppliedText='No seasonal coefficients were supplied.';
+    else
+        suppliedForm=seasonalSuppliedForm(info,seasonalb);
+        suppliedText=sprintf( ...
+            'The supplied coefficients specify the partial seasonal form %s.', ...
+            suppliedForm);
+    end
+    text=sprintf([ ...
+        'The requested seasonal specification is %s.\n' ...
+        'Expected seasonal form: %s.\n\n' ...
+        '%s\n\n' ...
+        'Required layout: %s.\n' ...
+        'Received %s (%d coefficient(s)).\n' ...
+        '%s\n\n' ...
+        'Missing coefficient(s): %s.\n' ...
+        'Provide %s.'], ...
+        info.description,info.form,countExplanation,info.template, ...
+        formatCoefficientVector('seasonalb',seasonalb),received, ...
+        suppliedText,missing,info.provide);
+elseif received>info.expectedCount
+    usedCoefficients=seasonalb(1:info.expectedCount);
+    suppliedForm=seasonalSuppliedForm(info,usedCoefficients);
+    unused=formatUnusedCoefficients('seasonalb',seasonalb, ...
+        info.expectedCount+1);
+    evolutionHint='';
+    if ~seasonalitySpec.isModern && ...
+            strcmpi(seasonalitySpec.type,'harmonic') && ...
+            seasonalitySpec.timeOrder>0 && ...
+            seasonalitySpec.harmonics>=1
+        evolvingSeasonalCode=100*seasonalitySpec.timeOrder+ ...
+            seasonalitySpec.harmonics;
+        evolutionHint=sprintf([ ...
+            'Note: seasonalTimeOrder applies to dummy seasonality. For ' ...
+            'degree-%d harmonic evolution, use model.seasonal = %d or ' ...
+            'model.seasonality = struct(''type'',''harmonic'',''degree'',%d).'], ...
+            seasonalitySpec.timeOrder,evolvingSeasonalCode, ...
+            seasonalitySpec.timeOrder);
+        evolutionHint=sprintf('%s\n\n',evolutionHint);
+    end
+    text=sprintf([ ...
+        'The requested seasonal specification is %s.\n' ...
+        'Expected seasonal form: %s.\n\n' ...
+        'It requires %d coefficients; the seasonalb layout is %s.\n' ...
+        'The seasonal component is specified as %s.\n\n' ...
+        '%s\n\n' ...
+        '%s' ...
+        'Provide %s.'], ...
+        info.description,info.form,info.expectedCount,info.template, ...
+        suppliedForm,unused,evolutionHint,info.provide);
+else
+    text=sprintf([ ...
+        'The requested seasonal specification is %s and requires %d ' ...
+        'coefficients in this layout: %s.'], ...
+        info.description,info.expectedCount,info.template);
+end
+end
+
+function text=seasonalCoefficientCountExplanation(info)
+if info.isPenalized
+    text=sprintf([ ...
+        'T/s = %d/%g = %.6g, so ceil(T/s) = %d seasonal years are ' ...
+        'needed. Each year has %d basis coefficient(s), so %d*%d = %d ' ...
+        'coefficients are needed.'], ...
+        info.T,info.s,info.T/info.s,info.nYears,info.nBasis, ...
+        info.nYears,info.nBasis,info.expectedCount);
+elseif info.isDummy
+    nBlocks=info.degree+1;
+    if info.degree==0
+        blockDescription='beta_0';
+    elseif info.degree==1
+        blockDescription='beta_0 and u(t)*beta_1';
+    else
+        blockDescription=sprintf('beta_0 through u(t)^%d*beta_%d', ...
+            info.degree,info.degree);
+    end
+    text=sprintf([ ...
+        'With s=%g, centering imposes a zero-sum constraint, leaving ' ...
+        's-1 = %d independent seasonal contrasts per degree block.\n' ...
+        'Degree %d uses %d blocks (%s), so %d*%d = %d coefficients ' ...
+        'are needed.'], ...
+        info.s,info.nBasis, ...
+        info.degree,nBlocks,blockDescription,nBlocks,info.nBasis, ...
+        info.expectedCount);
+else
+    text=sprintf([ ...
+        'The seasonal basis has %d coefficient(s). Polynomial amplitude ' ...
+        'evolution adds %d coefficient(s), giving %d in total.'], ...
+        info.nHarmonicCoefficients,info.degree,info.expectedCount);
+end
+end
+
+function text=seasonalCoefficientShapeMessage(seasonalitySpec,s,T,nYears, ...
+    seasonalBasisDimension,seasonalb)
+expectedCount=nYears*seasonalBasisDimension;
+lastYearObservations=T-(nYears-1)*s;
+yearExplanation=sprintf([ ...
+    'T/s = %d/%g = %.6g, so ceil(T/s) = %d seasonal years; each ' ...
+    'year needs one row of coefficients.'], ...
+    T,s,T/s,nYears);
+if lastYearObservations<s
+    yearExplanation=sprintf([ ...
+        '%s The final year has %d observations, but still needs its ' ...
+        'own seasonal profile.'],yearExplanation,lastYearObservations);
+end
+if seasonalitySpec.isDummy
+    seasonalType='dummy';
+    basisExplanation=sprintf([ ...
+        'Dummy seasonality uses s-1 = %d centered contrasts per year, ' ...
+        'so %d columns are needed.'],s-1,seasonalBasisDimension);
+else
+    seasonalType='harmonic';
+    numberHarmonics=seasonalitySpec.harmonics;
+    if mod(s,2)==0 && numberHarmonics==s/2
+        basisExplanation=sprintf([ ...
+            '%d harmonics give %d basis coefficients per year; the sine ' ...
+            'term at the Nyquist frequency is omitted, so %d columns ' ...
+            'are needed.'],numberHarmonics,seasonalBasisDimension, ...
+            seasonalBasisDimension);
+    elseif numberHarmonics==1
+        basisExplanation=sprintf([ ...
+            'One harmonic has two basis coefficients per year: cosine ' ...
+            'and sine, so %d columns are needed.'],seasonalBasisDimension);
+    else
+        basisExplanation=sprintf([ ...
+            '%d harmonics give %d cosine/sine basis coefficients per year, ' ...
+            'so %d columns are needed.'],numberHarmonics, ...
+            seasonalBasisDimension,seasonalBasisDimension);
+    end
+end
+text=sprintf([ ...
+    'For penalized %s seasonality with period s=%g and T=%d:\n' ...
+    '%s\n' ...
+    '%s\n' ...
+    'Therefore seasonalb must be %d-by-%d (years by basis coefficients), ' ...
+    'or a %d-element vector in year-block order.\n\n' ...
+    'Received matrix size %d-by-%d (%d entries).'], ...
+    seasonalType,s,T,yearExplanation,basisExplanation,nYears, ...
+    seasonalBasisDimension,expectedCount,size(seasonalb,1), ...
+    size(seasonalb,2),numel(seasonalb));
+if numel(seasonalb)>expectedCount
+    text=sprintf('%s\nIt has %d extra entries.',text, ...
+        numel(seasonalb)-expectedCount);
+elseif numel(seasonalb)<expectedCount
+    text=sprintf('%s\nIt has %d fewer entries than required.',text, ...
+        expectedCount-numel(seasonalb));
+else
+    text=sprintf('%s\nThe entry count is correct, but the matrix shape is not.',text);
+end
+text=sprintf([ ...
+    '%s\n\nUse a matrix of size %d-by-%d or a vector of length %d ' ...
+    'in year-block order for seasonalb.'], ...
+    text,nYears,seasonalBasisDimension,expectedCount);
+end
+
+function text=seasonalMissingCoefficientDescription(info,firstMissing)
+lastMissing=info.expectedCount;
+numberMissing=lastMissing-firstMissing+1;
+if numberMissing<=0
+    text='none';
+elseif numberMissing<=6
+    entries=cell(1,numberMissing);
+    for index=firstMissing:lastMissing
+        entries{index-firstMissing+1}=sprintf('seasonalb(%d), %s', ...
+            index,seasonalCoefficientLabel(info,index));
+    end
+    text=strjoin(entries,'; ');
+else
+    text=sprintf('seasonalb(%d:%d), in the specified seasonal-basis layout', ...
+        firstMissing,lastMissing);
+end
+end
+
+function text=seasonalCoefficientLabel(info,index)
+switch info.kind
+    case 'harmonic'
+        q=info.nHarmonicCoefficients;
+        if index<=q
+            labels=harmonicCoefficientLabels(info.s,info.harmonics);
+            text=labels{index};
+        else
+            degree=index-q;
+            if degree==1
+                text=sprintf('beta%d, the coefficient of t in the seasonal amplitude',index);
+            else
+                text=sprintf('beta%d, the coefficient of t^%d in the seasonal amplitude',index,degree);
+            end
+        end
+    case 'dummy'
+        ncontrast=info.s-1;
+        degreeBlock=floor((index-1)/ncontrast);
+        contrastIndex=mod(index-1,ncontrast)+1;
+        text=sprintf('degree block %d, centered seasonal contrast %d', ...
+            degreeBlock,contrastIndex);
+    otherwise
+        yearIndex=floor((index-1)/info.nBasis)+1;
+        basisIndex=mod(index-1,info.nBasis)+1;
+        text=sprintf('year %d, seasonal-basis coefficient %d', ...
+            yearIndex,basisIndex);
+end
+end
+
+function text=seasonalSuppliedForm(info,coefficients)
+switch info.kind
+    case 'harmonic'
+        text=harmonicSeasonalFormula(coefficients,info.s, ...
+            info.harmonics,info.degree,info.nHarmonicCoefficients);
+    case 'dummy'
+        text=sprintf([ ...
+            'a partial centered-contrast seasonal profile using %d of %d ' ...
+            'coefficients in degree-block order'], ...
+            numel(coefficients),info.expectedCount);
+    otherwise
+        text=sprintf([ ...
+            'partial year-by-year seasonal profiles using %d of %d ' ...
+            'seasonal-basis coefficients in year-block order'], ...
+            numel(coefficients),info.expectedCount);
+end
+end
+
+function labels=harmonicCoefficientLabels(s,numberHarmonics)
+numberCoefficients=harmonicBasisCount(s,numberHarmonics);
+labels=cell(1,numberCoefficients);
+index=1;
+for harmonic=1:numberHarmonics
+    labels{index}=sprintf('beta%d, cosine coefficient for harmonic %d', ...
+        index,harmonic);
+    index=index+1;
+    if ~(mod(s,2)==0 && harmonic==s/2)
+        labels{index}=sprintf('beta%d, sine coefficient for harmonic %d', ...
+            index,harmonic);
+        index=index+1;
+    end
+end
+end
+
+function numberCoefficients=harmonicBasisCount(s,numberHarmonics)
+numberCoefficients=2*numberHarmonics;
+if mod(s,2)==0 && numberHarmonics==s/2
+    numberCoefficients=numberCoefficients-1;
+end
+end
+
+function text=harmonicSeasonalFormulaTemplate(s,numberHarmonics)
+terms=cell(1,harmonicBasisCount(s,numberHarmonics));
+index=1;
+for harmonic=1:numberHarmonics
+    phase=harmonicPhaseExpression(harmonic,s);
+    terms{index}=sprintf('beta%d*cos(%s)',index,phase);
+    index=index+1;
+    if ~(mod(s,2)==0 && harmonic==s/2)
+        terms{index}=sprintf('beta%d*sin(%s)',index,phase);
+        index=index+1;
+    end
+end
+if numel(terms)<=6
+    text=strjoin(terms,' + ');
+else
+    text=sprintf('the Fourier sum for harmonics 1 through %d with period %g', ...
+        numberHarmonics,s);
+end
+end
+
+function text=harmonicSeasonalFormula(coefficients,s,numberHarmonics, ...
+    degree,numberHarmonicCoefficients)
+coefficients=coefficients(:);
+terms={};
+index=1;
+for harmonic=1:numberHarmonics
+    if index<=min(numel(coefficients),numberHarmonicCoefficients)
+        phase=harmonicPhaseExpression(harmonic,s);
+        basis=sprintf('cos(%s)',phase);
+        terms{end+1}=numericCoefficientTerm(coefficients(index),basis); %#ok<AGROW>
+        index=index+1;
+    else
+        index=index+1;
+    end
+    if ~(mod(s,2)==0 && harmonic==s/2)
+        if index<=min(numel(coefficients),numberHarmonicCoefficients)
+            phase=harmonicPhaseExpression(harmonic,s);
+            basis=sprintf('sin(%s)',phase);
+            terms{end+1}=numericCoefficientTerm(coefficients(index),basis); %#ok<AGROW>
+            index=index+1;
+        else
+            index=index+1;
+        end
+    end
+end
+harmonicFormula=joinSignedTerms(terms,coefficients(1:min( ...
+    numel(coefficients),numberHarmonicCoefficients)));
+if isempty(harmonicFormula)
+    harmonicFormula='0';
+end
+if degree>0
+    amplitudeTerms={'1'};
+    for j=1:degree
+        coefficientIndex=numberHarmonicCoefficients+j;
+        if coefficientIndex<=numel(coefficients)
+            coefficientText=formatCoefficientValue(coefficients(coefficientIndex));
+            if isreal(coefficients(coefficientIndex)) && ...
+                    coefficients(coefficientIndex)<0
+                signText=' - ';
+                coefficientText=formatCoefficientValue( ...
+                    abs(coefficients(coefficientIndex)));
+            else
+                signText=' + ';
+            end
+        else
+            signText=' + ';
+            coefficientText=sprintf('beta%d',coefficientIndex);
+        end
+        if j==1
+            term=[coefficientText '*t'];
+        else
+            term=sprintf('%s*t^%d',coefficientText,j);
+        end
+        amplitudeTerms{end+1}=[signText term]; %#ok<AGROW>
+    end
+    amplitudeFormula=[amplitudeTerms{:}];
+    text=sprintf('(%s) * (%s)',amplitudeFormula,harmonicFormula);
+else
+    text=harmonicFormula;
+end
+end
+
+function text=harmonicCountDescription(numberHarmonics)
+if numberHarmonics==1
+    text='1 harmonic';
+else
+    text=sprintf('%d harmonics',numberHarmonics);
+end
+end
+
+function text=harmonicPhaseExpression(harmonic,s)
+if harmonic==1
+    text=sprintf('2*pi*t/%g',s);
+else
+    text=sprintf('2*pi*%d*t/%g',harmonic,s);
+end
+end
+
+function wrapped=wrapErrorMessage(message,maxWidth)
+% Keep coefficient diagnostics readable in the MATLAB Command Window.
+if nargin<2 || isempty(maxWidth)
+    maxWidth=80;
+end
+paragraphs=regexp(message,'\n','split');
+wrappedLines={};
+for iparagraph=1:numel(paragraphs)
+    paragraph=strtrim(paragraphs{iparagraph});
+    if isempty(paragraph)
+        wrappedLines{end+1}=''; %#ok<AGROW>
+        continue
+    end
+    words=regexp(paragraph,'\s+','split');
+    currentLine='';
+    for iword=1:numel(words)
+        word=words{iword};
+        if isempty(currentLine)
+            if length(word)<=maxWidth
+                currentLine=word;
+            else
+                for istart=1:maxWidth:length(word)
+                    chunkEnd=min(istart+maxWidth-1,length(word));
+                    chunk=word(istart:chunkEnd);
+                    if chunkEnd<length(word)
+                        wrappedLines{end+1}=chunk; %#ok<AGROW>
+                    else
+                        currentLine=chunk;
+                    end
+                end
+            end
+        elseif length(currentLine)+1+length(word)<=maxWidth
+            currentLine=[currentLine ' ' word]; %#ok<AGROW>
+        else
+            wrappedLines{end+1}=currentLine; %#ok<AGROW>
+            currentLine='';
+            if length(word)<=maxWidth
+                currentLine=word;
+            else
+                for istart=1:maxWidth:length(word)
+                    chunkEnd=min(istart+maxWidth-1,length(word));
+                    chunk=word(istart:chunkEnd);
+                    if chunkEnd<length(word)
+                        wrappedLines{end+1}=chunk; %#ok<AGROW>
+                    else
+                        currentLine=chunk;
+                    end
+                end
+            end
+        end
+    end
+    if ~isempty(currentLine)
+        wrappedLines{end+1}=currentLine; %#ok<AGROW>
+    end
+end
+wrapped=strjoin(wrappedLines,sprintf('\n'));
 end
 
 
