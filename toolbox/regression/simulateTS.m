@@ -1314,6 +1314,20 @@ if plots==1
         plot(ax,datesnumeric,panelValues{ipanel});
         if samescale
             ylim(ax,[minV,maxV]);
+        elseif strcmp(panelTitles{ipanel},'Level shift (LS)')
+            % Add a small margin so a one-sided level shift does not touch
+            % the top or bottom of its panel. Include zero in the limits.
+            lsValues=panelValues{ipanel};
+            lsValues=lsValues(isfinite(lsValues));
+            if ~isempty(lsValues)
+                lsMin=min([0;lsValues(:)]);
+                lsMax=max([0;lsValues(:)]);
+                lsRange=lsMax-lsMin;
+                if lsRange>0
+                    lsPadding=0.05*lsRange;
+                    ylim(ax,[lsMin-lsPadding,lsMax+lsPadding]);
+                end
+            end
         end
         title(ax,panelTitles{ipanel},'Interpreter','none', ...
             'FontSize',FontSize+2);
