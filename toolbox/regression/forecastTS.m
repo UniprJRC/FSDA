@@ -199,12 +199,37 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               Example - 'conflev',0.999
 %               Data Types - double
 %
+%   Prediction : Type of interval. Character vector or string.
+%                'curve' (default) gives confidence bounds for the fitted
+%                response curve. 'observation' gives prediction bounds
+%                for individual responses and includes future innovation
+%                variability, propagated through the autoregressive model
+%                when present. In sample, observation bounds are
+%                one-step conditional bounds given the observed lagged
+%                responses. See the MathWorks <a href="https://www.mathworks.com/help/releases/R2026b/stats/linearmodel.predict.html#namevaluepairarguments">predict documentation</a>
+%                for the same distinction in linear regression. The
+%                interval calculations here are specific to the robust
+%                time-series model used by LTSts.
+%                Example - 'Prediction','observation'
+%                Data Types - char or string
+%
+%   bandPeriod : Period over which intervals are returned and plotted.
+%                'forecast' (default) returns bands only for forecasts.
+%                'fittedAndForecast' also returns bands for fitted values.
+%                When both periods are shown, the fitted-period band is
+%                shaded blue-gray and the forecast band a light warm color.
+%                For an HP trend, fitted-period bands condition on the
+%                estimated HP trend profile; uncertainty in that
+%                in-sample profile is not included.
+%                Example - 'bandPeriod','fittedAndForecast'
+%                Data Types - char or string
+%
 %   bandStyle : Confidence-band display style. Character vector or string.
-%               'shaded' (default) displays the forecast interval as a
+%               'shaded' (default) displays the selected interval as a
 %               light shaded region with boundary lines. 'lines' displays
-%               only the lower and upper confidence limits. This option
-%               affects forecast and holdout-validation plots; it does not
-%               change the confidence limits returned in outFORE.confband.
+%               only the lower and upper limits. This option affects
+%               forecast and holdout-validation plots; it does not change
+%               the limits returned in outFORE.confband.
 %               Example - 'bandStyle','lines'
 %               Data Types - char or string
 %
@@ -304,11 +329,10 @@ function [outFORE] = forecastTS(outEST,varargin)
 %                   containing the effect of the explanatory variables (Xexpl).
 %                   If this component is not present, it is equal to 0.
 %                outFORE.confband = matrix with two columns and one row per
-%                   value in outFORE.signal
-%                   containing lower and upper confidence bands of the
-%                   forecasts. The confidence level of the bands is
-%                   specified in input parameter conflev. Rows before the
-%                   forecast horizon are NaN.
+%                   value in outFORE.signal. It contains the selected
+%                   confidence or prediction bounds. The interval type is
+%                   specified by Prediction, and its temporal coverage by
+%                   bandPeriod. Rows outside the selected period are NaN.
 %                outFORE.validation = structure returned when validation>0.
 %                   It contains the held-out actual values, forecasts,
 %                   forecast errors (actual minus forecast), confidence
@@ -889,13 +913,16 @@ nfore             = 24;    % number of forecasts
 validation        = 0;     % no holdout validation
 fitOptions        = struct; % LTSts options for validation refits
 conflev           = 0.99;  % default confidence level for the forecasts
+Prediction        = 'curve'; % confidence bounds for the fitted response curve
+bandPeriod        = 'forecast'; % return bands for the forecast period only
 bandStyle         = 'shaded'; % shaded forecast interval by default
 titl              = 'Fit and forecasts from LTS'; %default title for the plot
 
 options=struct('model',modeldef,...
     'dispresults',dispresults,'nfore',nfore,'plots',plots,'titl',titl,...
     'FileNameOutput',FileNameOutput,'StartDate',StartDate,'conflev',conflev,...
-    'validation',validation,'fitOptions',fitOptions,'bandStyle',bandStyle);
+    'validation',validation,'fitOptions',fitOptions,'Prediction',Prediction,...
+    'bandPeriod',bandPeriod,'bandStyle',bandStyle);
 
 
 %% User options
@@ -932,7 +959,34 @@ if ~isempty(UserOptions)
     titl = options.titl;
     validation=options.validation;
     fitOptions=options.fitOptions;
+    Prediction=options.Prediction;
+    bandPeriod=options.bandPeriod;
     bandStyle=options.bandStyle;
+end
+
+if isstring(Prediction) && isscalar(Prediction)
+    Prediction=char(Prediction);
+end
+if ~(ischar(Prediction) && size(Prediction,1)==1 && ...
+        any(strcmpi(Prediction,{'curve','observation'})))
+    error('FSDA:forecastTS:InvalidPrediction', ...
+        'Prediction must be either ''curve'' or ''observation''.')
+end
+Prediction=lower(Prediction);
+
+if isstring(bandPeriod) && isscalar(bandPeriod)
+    bandPeriod=char(bandPeriod);
+end
+if ~(ischar(bandPeriod) && size(bandPeriod,1)==1 && ...
+        any(strcmpi(bandPeriod,{'forecast','fittedAndForecast'})))
+    error('FSDA:forecastTS:InvalidBandPeriod', ...
+        ['bandPeriod must be either ''forecast'' or ' ...
+        '''fittedAndForecast''.'])
+end
+if strcmpi(bandPeriod,'fittedAndForecast')
+    bandPeriod='fittedAndForecast';
+else
+    bandPeriod='forecast';
 end
 
 if isstring(bandStyle) && isscalar(bandStyle)
@@ -944,6 +998,16 @@ if ~(ischar(bandStyle) && size(bandStyle,1)==1 && ...
         'bandStyle must be either ''shaded'' or ''lines''.')
 end
 bandStyle=lower(bandStyle);
+
+% Use distinct but light fills for intervals on either side of the forecast
+% origin. Matching boundary colors keep the two bands identifiable in both
+% shaded and lines-only plots.
+fittedBandFillColor=[0.86 0.92 0.97];
+forecastBandFillColor=[1.00 0.90 0.82];
+fittedBandLineColor=[0.18 0.42 0.62];
+forecastBandLineColor=[0.80 0.20 0.15];
+bandFillColors={fittedBandFillColor,forecastBandFillColor};
+bandLineColors={fittedBandLineColor,forecastBandLineColor};
 
 if ~(isnumeric(validation) && isreal(validation) && isscalar(validation) && ...
         isfinite(validation) && validation>=0 && validation==fix(validation))
@@ -1094,7 +1158,8 @@ if validation>0
     outFORE=forecastTS(outTrain,'model',modelForecast, ...
         'nfore',nforeValidation,'conflev',conflev,'plots',0, ...
         'titl',titl,'StartDate',StartDate,'FileNameOutput',FileNameOutput, ...
-        'dispresults',dispresults);
+        'dispresults',dispresults,'Prediction',Prediction, ...
+        'bandPeriod',bandPeriod,'bandStyle',bandStyle);
 
     validationIndex=(nTrain+1:nFull)';
     actual=yFull(validationIndex);
@@ -1148,21 +1213,36 @@ if validation>0
         set(gcf,'Tag','forecastTS')
         hold on
         validationX=outFORE.datesnumeric(:);
+        if strcmp(bandPeriod,'fittedAndForecast')
+            validationPlotRows=(1:nFull)';
+            validationPlotBand=outFORE.confband;
+        else
+            validationPlotRows=validationIndex;
+            validationPlotBand=forecastBand;
+        end
+        validationPlotMask=all(isfinite(validationPlotBand),2);
+        validationBandGroupMasks={ ...
+            validationPlotMask & validationPlotRows<=nTrain, ...
+            validationPlotMask & validationPlotRows>nTrain};
         if strcmp(bandStyle,'shaded')
-            validationBandMask=all(isfinite(forecastBand),2);
-            validationBandStarts=find(validationBandMask & ...
-                [true; ~validationBandMask(1:end-1)]);
-            validationBandEnds=find(validationBandMask & ...
-                [~validationBandMask(2:end); true]);
-            for iBand=1:numel(validationBandStarts)
-                bandRows=validationBandStarts(iBand):validationBandEnds(iBand);
-                if numel(bandRows)>1
-                    fill([validationX(validationIndex(bandRows)); ...
-                        flipud(validationX(validationIndex(bandRows)))], ...
-                        [forecastBand(bandRows,1); ...
-                        flipud(forecastBand(bandRows,2))], ...
-                        [1 0.90 0.90],'EdgeColor','none', ...
-                        'HandleVisibility','off');
+            for iBandGroup=1:2
+                groupMask=validationBandGroupMasks{iBandGroup};
+                validationBandStarts=find(groupMask & ...
+                    [true; ~groupMask(1:end-1)]);
+                validationBandEnds=find(groupMask & ...
+                    [~groupMask(2:end); true]);
+                for iBand=1:numel(validationBandStarts)
+                    bandRows=validationBandStarts(iBand): ...
+                        validationBandEnds(iBand);
+                    if numel(bandRows)>1
+                        plotRows=validationPlotRows(bandRows);
+                        fill([validationX(plotRows); ...
+                            flipud(validationX(plotRows))], ...
+                            [validationPlotBand(bandRows,1); ...
+                            flipud(validationPlotBand(bandRows,2))], ...
+                            bandFillColors{iBandGroup},'EdgeColor','none', ...
+                            'HandleVisibility','off');
+                    end
                 end
             end
         end
@@ -1174,10 +1254,26 @@ if validation>0
             'MarkerFaceColor','w','DisplayName','Held-out observations');
         plot(validationX(validationIndex),forecast,'r-', ...
             'LineWidth',1.4,'DisplayName','Forecast');
-        hBand=plot(validationX(validationIndex),forecastBand,'r--', ...
-            'DisplayName',[num2str(100*conflev) '% confidence limits']);
-        if numel(hBand)>1
-            set(hBand(2:end),'HandleVisibility','off')
+        if strcmp(Prediction,'curve')
+            bandType=[num2str(100*conflev) '% curve confidence limits'];
+        else
+            bandType=[num2str(100*conflev) ...
+                '% observation prediction limits'];
+        end
+        bandLabels={['Fitted-period ' bandType], ...
+            ['Forecast ' bandType]};
+        for iBandGroup=1:2
+            groupIndices=find(validationBandGroupMasks{iBandGroup});
+            if ~isempty(groupIndices)
+                hBand=plot( ...
+                    validationX(validationPlotRows(groupIndices)), ...
+                    validationPlotBand(groupIndices,:),'--', ...
+                    'Color',bandLineColors{iBandGroup}, ...
+                    'DisplayName',bandLabels{iBandGroup});
+                if numel(hBand)>1
+                    set(hBand(2:end),'HandleVisibility','off')
+                end
+            end
         end
         xline(validationX(nTrain),'Color',[0.4 0.4 0.4], ...
             'HandleVisibility','off');
@@ -1565,6 +1661,7 @@ if hasAR
     yhat=yhatfinal;
 else
     % In this case there is no autoregressive part
+    bARp=zeros(0,1);
     yhatXAR=0;
     yhatXexpl=yhatX;
 end
@@ -1649,6 +1746,11 @@ if ~isempty(conflev)
     covarianceAvailable=isequal(size(invXX),[size(J,2) size(J,2)]);
     reconstructPenalizedVariance=seasonalPenaltyActive && ...
         ~covarianceAvailable;
+    if strcmp(bandPeriod,'fittedAndForecast')
+        bandRows=(1:length(yhat))';
+    else
+        bandRows=(n+1:n+nfore)';
+    end
     forecastVariance=[];
 
     if reconstructPenalizedVariance
@@ -1708,13 +1810,13 @@ if ~isempty(conflev)
                 forecastDfe=forecastDfe-2;
             end
         end
-        futureJ=J(n+1:n+nfore,:);
+        targetJ=J(bandRows,:);
         if trendHPYN
-            forecastVariance=diag(futureJ*normalInverse* ...
-                dataCrossProduct*normalInverse*futureJ');
+            forecastVariance=diag(targetJ*normalInverse* ...
+                dataCrossProduct*normalInverse*targetJ');
         else
-            inverseTimesFutureJ=normalInverse*futureJ';
-            fittedInlierPerturbations=Jfit*inverseTimesFutureJ;
+            inverseTimesTargetJ=normalInverse*targetJ';
+            fittedInlierPerturbations=Jfit*inverseTimesTargetJ;
             forecastVariance=sum(fittedInlierPerturbations.^2,1)';
         end
     elseif isfield(outEST,'dfe') && ~isempty(outEST.dfe)
@@ -1733,22 +1835,66 @@ if ~isempty(conflev)
     end
 
     quant=tinv(1-(1-conflev)/2,forecastDfe);
-    for i=n+1:n+nfore
-        hpProcessVariance=0;
+    arImpulseResponse=zeros(nfore,1);
+    arImpulseResponse(1)=1;
+    if hasAR
+        for h=2:nfore
+            for j=1:numel(ARp)
+                lagj=ARp(j);
+                if lagj>0 && lagj<h
+                    arImpulseResponse(h)=arImpulseResponse(h)+ ...
+                        bARp(j)*arImpulseResponse(h-lagj);
+                end
+            end
+        end
+    end
+    responseInnovationMultiplier=zeros(nfore,1);
+    hpProcessMultiplier=zeros(nfore,1);
+    for h=1:nfore
+        responseInnovationMultiplier(h)= ...
+            sum(arImpulseResponse(1:h).^2);
         if trendHPYN
+            % Propagate second-difference HP innovations through the AR
+            % recursion. Without AR terms this reduces to sum((1:h).^2).
+            for k=1:h
+                r=k:h;
+                psiWeights=arImpulseResponse(h-r+1);
+                hpWeight=sum(psiWeights(:).*(r(:)-k+1));
+                hpProcessMultiplier(h)=hpProcessMultiplier(h)+hpWeight^2;
+            end
+        end
+    end
+
+    for iband=1:numel(bandRows)
+        i=bandRows(iband);
+        hpProcessVariance=0;
+        responseInnovationVariance=0;
+        if i>n && trendHPYN
             horizon=i-n;
             hpProcessVariance=outEST.scale^2/trendSpec.lambda* ...
-                horizon*(horizon+1)*(2*horizon+1)/6;
+                hpProcessMultiplier(horizon);
+        end
+        if strcmp(Prediction,'observation')
+            if i<=n
+                % In-sample bounds are conditional on observed lagged
+                % responses, so only the one-step response innovation is
+                % added here.
+                responseInnovationVariance=outEST.scale^2;
+            else
+                horizon=i-n;
+                responseInnovationVariance=outEST.scale^2* ...
+                    responseInnovationMultiplier(horizon);
+            end
         end
         if reconstructPenalizedVariance
             forecastMeanVariance=outEST.scale^2* ...
-                max(forecastVariance(i-n),0);
-            se=quant*sqrt(forecastMeanVariance+hpProcessVariance);
+                max(forecastVariance(iband),0);
         else
             forecastMeanVariance=outEST.scale^2* ...
                 max(J(i,:)*invXX*(J(i,:)'),0);
-            se=quant*sqrt(forecastMeanVariance+hpProcessVariance);
         end
+        se=quant*sqrt(forecastMeanVariance+hpProcessVariance+ ...
+            responseInnovationVariance);
         confband(i,1)=yhat(i)-se;
         confband(i,2)=yhat(i)+se;
     end
@@ -1799,6 +1945,8 @@ outFORE.seasonality=struct('type',seasonalitySpec.type, ...
     'differenceOrder',seasonalDifferenceOrderOutput);
 
 outFORE.confband=confband;
+outFORE.predictionType=Prediction;
+outFORE.bandPeriod=bandPeriod;
 
 yhatwithbands=[yhat confband];
 
@@ -2043,6 +2191,8 @@ if plots==1 || plots==2
     if isempty(plotY)
         plotY=yhat(1:n);
     end
+    plotValues=[yhat(:); confband(:)];
+    plotY=[plotY(:); plotValues(isfinite(plotValues))];
     mine = min(plotY(:));
     maxe = max(plotY(:));
     deltay = (maxe-mine)*0.1;
@@ -2050,24 +2200,34 @@ if plots==1 || plots==2
 
     figure('Name',titl,'NumberTitle','off');
     yfore=yhat;
-    forecastX=datesnumeric(n+1:n+nfore);
-    forecastX=forecastX(:);
-    forecastBand=confband(n+1:n+nfore,:);
+    bandPlotMask=all(isfinite(confband),2);
+    bandPlotRows=(1:numel(bandPlotMask))';
+    bandPlotGroupMasks={bandPlotMask & bandPlotRows<=n, ...
+        bandPlotMask & bandPlotRows>n};
+    bandPlotGroupStarts=cell(1,2);
+    bandPlotGroupEnds=cell(1,2);
+    for iBandGroup=1:2
+        groupMask=bandPlotGroupMasks{iBandGroup};
+        bandPlotGroupStarts{iBandGroup}=find(groupMask & ...
+            [true; ~groupMask(1:end-1)]);
+        bandPlotGroupEnds{iBandGroup}=find(groupMask & ...
+            [~groupMask(2:end); true]);
+    end
     hold('on')
     if strcmp(bandStyle,'shaded')
-        forecastBandMask=all(isfinite(forecastBand),2);
-        forecastBandStarts=find(forecastBandMask & ...
-            [true; ~forecastBandMask(1:end-1)]);
-        forecastBandEnds=find(forecastBandMask & ...
-            [~forecastBandMask(2:end); true]);
-        for iBand=1:numel(forecastBandStarts)
-            bandRows=forecastBandStarts(iBand):forecastBandEnds(iBand);
-            if numel(bandRows)>1
-                fill([forecastX(bandRows); flipud(forecastX(bandRows))], ...
-                    [forecastBand(bandRows,1); ...
-                    flipud(forecastBand(bandRows,2))], ...
-                    [1 0.90 0.90],'EdgeColor','none', ...
-                    'HandleVisibility','off');
+        for iBandGroup=1:2
+            for iBand=1:numel(bandPlotGroupStarts{iBandGroup})
+                bandRows=bandPlotGroupStarts{iBandGroup}(iBand): ...
+                    bandPlotGroupEnds{iBandGroup}(iBand);
+                if numel(bandRows)>1
+                    xBand=datesnumeric(bandRows);
+                    xBand=xBand(:);
+                    fill([xBand; flipud(xBand)], ...
+                        [confband(bandRows,1); ...
+                        flipud(confband(bandRows,2))], ...
+                        bandFillColors{iBandGroup},'EdgeColor','none', ...
+                        'HandleVisibility','off');
+                end
             end
         end
     end
@@ -2082,7 +2242,14 @@ if plots==1 || plots==2
     % plot the signal (TR+LS+X)
     % plot(datesnumeric,outFORE.trend+outFORE.lshift+outFORE.X,'color','m')
 
-    plot(forecastX,forecastBand,'Color',clr(3),'LineStyle',syb{3},'LineWidth',2);
+    for iBandGroup=1:2
+        groupIndices=find(bandPlotGroupMasks{iBandGroup});
+        if ~isempty(groupIndices)
+            plot(datesnumeric(groupIndices),confband(groupIndices,:), ...
+                'Color',bandLineColors{iBandGroup}, ...
+                'LineStyle',syb{3},'LineWidth',2);
+        end
+    end
     if hasDateAxis
         datetick('x','mmm-yy');
         if ~verLessThanFS('8.4')
@@ -2119,15 +2286,20 @@ if  plots==2
     nexttile
     hold('on')
     if strcmp(bandStyle,'shaded')
-        for iBand=1:numel(forecastBandStarts)
-            bandRows=forecastBandStarts(iBand):forecastBandEnds(iBand);
-            if numel(bandRows)>1
-                fill([forecastX(bandRows); flipud(forecastX(bandRows))], ...
-                    [forecastBand(bandRows,1); ...
-                    flipud(forecastBand(bandRows,2))], ...
-                    [1 0.90 0.90],'EdgeColor','none', ...
-                    'HandleVisibility','off');
-                hold('on')
+        for iBandGroup=1:2
+            for iBand=1:numel(bandPlotGroupStarts{iBandGroup})
+                bandRows=bandPlotGroupStarts{iBandGroup}(iBand): ...
+                    bandPlotGroupEnds{iBandGroup}(iBand);
+                if numel(bandRows)>1
+                    xBand=datesnumeric(bandRows);
+                    xBand=xBand(:);
+                    fill([xBand; flipud(xBand)], ...
+                        [confband(bandRows,1); ...
+                        flipud(confband(bandRows,2))], ...
+                        bandFillColors{iBandGroup},'EdgeColor','none', ...
+                        'HandleVisibility','off');
+                    hold('on')
+                end
             end
         end
     end
@@ -2135,7 +2307,13 @@ if  plots==2
 
     % plot(datesnumeric, yall, 'b','LineWidth',lwd)
     plot(datesnumeric,outFORE.signal,'k--','LineWidth',lwd)
-    plot(forecastX,forecastBand,'r--','LineWidth',lwd)
+    for iBandGroup=1:2
+        groupIndices=find(bandPlotGroupMasks{iBandGroup});
+        if ~isempty(groupIndices)
+            plot(datesnumeric(groupIndices),confband(groupIndices,:), ...
+                '--','Color',bandLineColors{iBandGroup},'LineWidth',lwd)
+        end
+    end
     if hasDateAxis
         datetick('x','mmm-yy');
     end
