@@ -415,8 +415,11 @@ function [out, varargout] = LTSts(y,varargin)
 %               varies. When available, a conditional pointwise reference
 %               band is returned; it does not account for data-driven
 %               selection of R or the shift.
-%               Available for HP and polynomial trends without
-%               autoregressive regressors.
+%               Available for HP and polynomial trends, including models
+%               with autoregressive regressors. In an autoregressive model,
+%               the lagged-response columns are held fixed at the values
+%               used in the final fit; deleting an observation does not
+%               recompute or propagate through later AR regressors.
 %               Example - 'caseDeletion',true
 %               Data Types - logical or numeric 0/1
 %
@@ -638,6 +641,9 @@ function [out, varargout] = LTSts(y,varargin)
 %                       exact-linear or first-order. The reason field
 %                       explains an unavailable diagnostic, while
 %                       bandReason explains an unavailable band.
+%                       ARlagsHeldFixed is true when autoregressive terms
+%                       are present, indicating that the lagged-response
+%                       columns are held fixed for the deletion calculation.
 % out.LastHarmonicPval = combined p value for the coefficients of the
 %                        last harmonic. For a polynomial trend this is the
 %                        existing F-test calculation. For an HP trend it is
@@ -1490,6 +1496,20 @@ function [out, varargout] = LTSts(y,varargin)
     else
         disp(caseDel.reason)
     end
+
+    % The AR(1) diagnostic is conditional on the lagged responses used by
+    % the final fit. The ARlagsHeldFixed flag makes this conditioning explicit.
+    phi=0.55;
+    innovations=randn(T,1);
+    yAR=zeros(T,1);
+    yAR(1)=innovations(1);
+    for i=2:T
+        yAR(i)=phi*yAR(i-1)+innovations(i);
+    end
+    yAR(35)=yAR(35)+8;   % Add an outlier whose value also enters later lags
+    modelAR=struct('trend',0,'seasonal',0,'lshift',0,'ARp',1);
+    outAR=LTSts(yAR,'model',modelAR,'caseDeletion',true);
+    disp(outAR.caseDeletion.ARlagsHeldFixed)
 %}
 
 %% Beginning of code
@@ -2016,12 +2036,6 @@ else
         Ylagged(:,j)=[yToUseforLagged(1:selj); yToUseforLagged(1:end-selj)];
     end
     X=[Ylagged X];
-end
-
-if caseDeletionRequested && autoRegressive
-    error('FSDA:LTSts:CaseDeletionARUnsupported', ...
-        ['caseDeletion is not available with autoregressive regressors, ' ...
-        'because the lagged design also depends on the response series.'])
 end
 
 % nexpl = number of potential explanatory variables
@@ -3792,6 +3806,7 @@ components.residual=yin-yhat;
 out.components=components;
 if caseDeletionRequested
     out.caseDeletion=caseDeletionFinal;
+    out.caseDeletion.ARlagsHeldFixed=autoRegressive;
 end
 
 seasonalPenaltyFinal=seasonalPenaltyValue(betaout);
