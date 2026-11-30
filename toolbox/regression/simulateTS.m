@@ -248,13 +248,14 @@ function [out] = simulateTS(T,varargin)
 %         out:   structure that contains the following fields:
 %
 %                out.y = the simulated time series.
-%                   Matrix of dimension T x nsim, which is sum of trend +
-%                   (time varying) seasonal + explanatory variables + level
-%                   shift + irregular = TR+SE+X+LS+I.
-%                out.signal = signal (TR+SE+X+LS).
-%                   Column vector of length T, which is sum of trend +
-%                   (time varying) seasonal + explanatory variables + level
-%                   shift. Signal = out.y - out.irregular.
+%                   Matrix of dimension T x nsim. Without an autoregressive
+%                   component, out.y is the sum of signal and irregular
+%                   components. With an autoregressive component, it is the
+%                   sum of signal, autoregressive contribution, and
+%                   innovations.
+%                out.signal = deterministic signal (TR+SE+X+LS).
+%                   Column vector of length T. When an autoregressive
+%                   component is present, it is not included in out.signal.
 %                out.trend = trend (TR).
 %                   Column vector of length T, which contains the trend
 %                   component.
@@ -271,10 +272,12 @@ function [out] = simulateTS(T,varargin)
 %                   shift component.
 %                   If there is no level shift component out.lshift=0.
 %                out.irregular = irregular component (I).
-%                   Matrix of dimension T x nsim, which contains the irregular
-%                   component.
-%                   When the signal to noise ratio tends to infinity, the
-%                   irregular component tends to 0.
+%                   Matrix of dimension T x nsim. When an autoregressive
+%                   component is present, this contains the innovations; the
+%                   AR contribution is out.y-out.signal-out.irregular.
+%                   Without an autoregressive component, it contains the
+%                   residual component. When the signal to noise ratio tends
+%                   to infinity, the irregular component tends to 0.
 %                out.model = structure. The model used to simulate the time
 %                   series.
 %                out.rowTimes = the supplied RowTimes vector; empty when
@@ -1243,9 +1246,17 @@ if plots==1
     FontSize    = 12;
     SizeAxesNum = 12;
 
+    % Separate the autoregressive contribution from the innovations. This
+    % decomposition is Y = signal + AR contribution + innovations.
+    autoregressivePlot=y(:,1)-signal(:)-irregular(:,1);
+    irregularPlot=irregular(:,1);
+    hasARmodel=~isempty(ARb) && any(ARb(:)~=0);
+    hasAutoregressive=hasARmodel && any(autoregressivePlot(:)~=0);
+
     if samescale
         % yscale to keep uniform across the plots
-        [minV,maxV]=minmax(y(:,1),signal,yhattrend,yhatseaso,yhatlshift,yhatX,y(:,1)-signal);
+        [minV,maxV]=minmax(y(:,1),signal,yhattrend,yhatseaso, ...
+            yhatlshift,yhatX,autoregressivePlot,irregularPlot);
     end
 
     % Minimum value for xlim.
@@ -1263,7 +1274,6 @@ if plots==1
     hasLevelShift=any(yhatlshift(:)~=0);
     hasExplanatory=any(yhatX(:)~=0);
     hasSignal=any(signal(:)~=0);
-    irregularPlot=y(:,1)-signal(:);
     hasIrregular=any(irregularPlot(:)~=0);
 
     panelValues={y(:,1)};
@@ -1300,6 +1310,10 @@ if plots==1
     if hasExplanatory
         panelValues{end+1}=yhatX(:);
         panelTitles{end+1}='Explanatory variables (X)';
+    end
+    if hasAutoregressive
+        panelValues{end+1}=autoregressivePlot(:);
+        panelTitles{end+1}='Autoregressive component (AR)';
     end
     if hasIrregular
         panelValues{end+1}=irregularPlot(:);
