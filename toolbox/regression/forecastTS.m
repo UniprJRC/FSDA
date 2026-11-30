@@ -199,6 +199,15 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               Example - 'conflev',0.999
 %               Data Types - double
 %
+%   bandStyle : Confidence-band display style. Character vector or string.
+%               'shaded' (default) displays the forecast interval as a
+%               light shaded region with boundary lines. 'lines' displays
+%               only the lower and upper confidence limits. This option
+%               affects forecast and holdout-validation plots; it does not
+%               change the confidence limits returned in outFORE.confband.
+%               Example - 'bandStyle','lines'
+%               Data Types - char or string
+%
 %       plots : Plots on the screen. Scalar.
 %               If plots == 1 a plot with the real time series with fitted
 %               values and forecasts (with confidence bands) will appear on
@@ -880,12 +889,13 @@ nfore             = 24;    % number of forecasts
 validation        = 0;     % no holdout validation
 fitOptions        = struct; % LTSts options for validation refits
 conflev           = 0.99;  % default confidence level for the forecasts
+bandStyle         = 'shaded'; % shaded forecast interval by default
 titl              = 'Fit and forecasts from LTS'; %default title for the plot
 
 options=struct('model',modeldef,...
     'dispresults',dispresults,'nfore',nfore,'plots',plots,'titl',titl,...
     'FileNameOutput',FileNameOutput,'StartDate',StartDate,'conflev',conflev,...
-    'validation',validation,'fitOptions',fitOptions);
+    'validation',validation,'fitOptions',fitOptions,'bandStyle',bandStyle);
 
 
 %% User options
@@ -922,7 +932,18 @@ if ~isempty(UserOptions)
     titl = options.titl;
     validation=options.validation;
     fitOptions=options.fitOptions;
+    bandStyle=options.bandStyle;
 end
+
+if isstring(bandStyle) && isscalar(bandStyle)
+    bandStyle=char(bandStyle);
+end
+if ~(ischar(bandStyle) && size(bandStyle,1)==1 && ...
+        any(strcmpi(bandStyle,{'shaded','lines'})))
+    error('FSDA:forecastTS:InvalidBandStyle', ...
+        'bandStyle must be either ''shaded'' or ''lines''.')
+end
+bandStyle=lower(bandStyle);
 
 if ~(isnumeric(validation) && isreal(validation) && isscalar(validation) && ...
         isfinite(validation) && validation>=0 && validation==fix(validation))
@@ -1127,6 +1148,24 @@ if validation>0
         set(gcf,'Tag','forecastTS')
         hold on
         validationX=outFORE.datesnumeric(:);
+        if strcmp(bandStyle,'shaded')
+            validationBandMask=all(isfinite(forecastBand),2);
+            validationBandStarts=find(validationBandMask & ...
+                [true; ~validationBandMask(1:end-1)]);
+            validationBandEnds=find(validationBandMask & ...
+                [~validationBandMask(2:end); true]);
+            for iBand=1:numel(validationBandStarts)
+                bandRows=validationBandStarts(iBand):validationBandEnds(iBand);
+                if numel(bandRows)>1
+                    fill([validationX(validationIndex(bandRows)); ...
+                        flipud(validationX(validationIndex(bandRows)))], ...
+                        [forecastBand(bandRows,1); ...
+                        flipud(forecastBand(bandRows,2))], ...
+                        [1 0.90 0.90],'EdgeColor','none', ...
+                        'HandleVisibility','off');
+                end
+            end
+        end
         plot(validationX(1:nTrain),yFull(1:nTrain),'k-', ...
             'DisplayName','Training observations');
         plot(validationX(1:nTrain),outFORE.signal(1:nTrain),'b--', ...
@@ -2011,6 +2050,27 @@ if plots==1 || plots==2
 
     figure('Name',titl,'NumberTitle','off');
     yfore=yhat;
+    forecastX=datesnumeric(n+1:n+nfore);
+    forecastX=forecastX(:);
+    forecastBand=confband(n+1:n+nfore,:);
+    hold('on')
+    if strcmp(bandStyle,'shaded')
+        forecastBandMask=all(isfinite(forecastBand),2);
+        forecastBandStarts=find(forecastBandMask & ...
+            [true; ~forecastBandMask(1:end-1)]);
+        forecastBandEnds=find(forecastBandMask & ...
+            [~forecastBandMask(2:end); true]);
+        for iBand=1:numel(forecastBandStarts)
+            bandRows=forecastBandStarts(iBand):forecastBandEnds(iBand);
+            if numel(bandRows)>1
+                fill([forecastX(bandRows); flipud(forecastX(bandRows))], ...
+                    [forecastBand(bandRows,1); ...
+                    flipud(forecastBand(bandRows,2))], ...
+                    [1 0.90 0.90],'EdgeColor','none', ...
+                    'HandleVisibility','off');
+            end
+        end
+    end
     % Plot original time series
     plot(datesnumeric(1:n),y,'Color',clr(1),'LineStyle',syb{1},'LineWidth',1);
     hold('on')
@@ -2022,7 +2082,7 @@ if plots==1 || plots==2
     % plot the signal (TR+LS+X)
     % plot(datesnumeric,outFORE.trend+outFORE.lshift+outFORE.X,'color','m')
 
-    plot(datesnumeric(n+1:n+nfore),confband(n+1:end,:),'Color',clr(3),'LineStyle',syb{3},'LineWidth',2);
+    plot(forecastX,forecastBand,'Color',clr(3),'LineStyle',syb{3},'LineWidth',2);
     if hasDateAxis
         datetick('x','mmm-yy');
         if ~verLessThanFS('8.4')
@@ -2058,11 +2118,24 @@ if  plots==2
     % Plot the different components of the time series (including forecast period)
     nexttile
     hold('on')
+    if strcmp(bandStyle,'shaded')
+        for iBand=1:numel(forecastBandStarts)
+            bandRows=forecastBandStarts(iBand):forecastBandEnds(iBand);
+            if numel(bandRows)>1
+                fill([forecastX(bandRows); flipud(forecastX(bandRows))], ...
+                    [forecastBand(bandRows,1); ...
+                    flipud(forecastBand(bandRows,2))], ...
+                    [1 0.90 0.90],'EdgeColor','none', ...
+                    'HandleVisibility','off');
+                hold('on')
+            end
+        end
+    end
     plot(datesnumeric(1:n),y,'Color',clr(1),'LineStyle',syb{1},'LineWidth',1);
 
     % plot(datesnumeric, yall, 'b','LineWidth',lwd)
     plot(datesnumeric,outFORE.signal,'k--','LineWidth',lwd)
-    plot(datesnumeric,outFORE.confband,'r--','LineWidth',lwd)
+    plot(forecastX,forecastBand,'r--','LineWidth',lwd)
     if hasDateAxis
         datetick('x','mmm-yy');
     end
