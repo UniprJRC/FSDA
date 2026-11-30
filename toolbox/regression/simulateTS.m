@@ -256,6 +256,11 @@ function [out] = simulateTS(T,varargin)
 %                out.signal = deterministic signal (TR+SE+X+LS).
 %                   Column vector of length T. When an autoregressive
 %                   component is present, it is not included in out.signal.
+%                out.AR = autoregressive contribution (AR).
+%                   Matrix of dimension T x nsim. It is zero when no
+%                   nonzero autoregressive coefficients are specified. If
+%                   an autoregressive component is present, it is defined
+%                   so that out.y = out.signal + out.AR + out.irregular.
 %                out.trend = trend (TR).
 %                   Column vector of length T, which contains the trend
 %                   component.
@@ -273,8 +278,7 @@ function [out] = simulateTS(T,varargin)
 %                   If there is no level shift component out.lshift=0.
 %                out.irregular = irregular component (I).
 %                   Matrix of dimension T x nsim. When an autoregressive
-%                   component is present, this contains the innovations; the
-%                   AR contribution is out.y-out.signal-out.irregular.
+%                   component is present, this contains the innovations.
 %                   Without an autoregressive component, it contains the
 %                   residual component. When the signal to noise ratio tends
 %                   to infinity, the irregular component tends to 0.
@@ -1210,6 +1214,11 @@ out.seasonal=yhatseaso;
 out.X=yhatX;
 out.lshift=yhatlshift;
 out.irregular=irregular;
+if isempty(ARb) || ~any(ARb(:)~=0)
+    out.AR=zeros(T,nsim);
+else
+    out.AR=bsxfun(@minus,bsxfun(@minus,y,signal),irregular);
+end
 out.model = model;
 out.rowTimes=[];
 
@@ -1248,7 +1257,7 @@ if plots==1
 
     % Separate the autoregressive contribution from the innovations. This
     % decomposition is Y = signal + AR contribution + innovations.
-    autoregressivePlot=y(:,1)-signal(:)-irregular(:,1);
+    autoregressivePlot=out.AR(:,1);
     irregularPlot=irregular(:,1);
     hasARmodel=~isempty(ARb) && any(ARb(:)~=0);
     hasAutoregressive=hasARmodel && any(autoregressivePlot(:)~=0);
