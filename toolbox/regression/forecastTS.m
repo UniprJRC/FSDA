@@ -242,7 +242,9 @@ function [outFORE] = forecastTS(outEST,varargin)
 %               If plots == 2 an additional plot which shows the
 %               contribution of the different underlying components to
 %               fitted and forecasts will also appear on the screen. This
-%               plot is tagged decompTS. In other terms, in this plot we
+%               plot is tagged decompTS. Forecast plots retain a small
+%               automatic right margin when the forecast horizon is short
+%               relative to the fitted sample.
 %               show the contribution given to outFORE.signal by
 %               outFORE.trend, outFORE.seasonal, outFORE.lshift,
 %               outFORE.Xexpl and outFORE.XAR. In all the underlying
@@ -1242,6 +1244,28 @@ if validation>0
                             flipud(validationPlotBand(bandRows,2))], ...
                             bandFillColors{iBandGroup},'EdgeColor','none', ...
                             'HandleVisibility','off');
+                    else
+                        plotRow=validationPlotRows(bandRows(1));
+                        if plotRow>1
+                            halfWidth=abs(validationX(plotRow)- ...
+                                validationX(plotRow-1))/2;
+                        elseif numel(validationX)>1
+                            halfWidth=abs(validationX(2)- ...
+                                validationX(1))/2;
+                        else
+                            halfWidth=0.5;
+                        end
+                        if ~(isfinite(halfWidth) && halfWidth>0)
+                            halfWidth=0.5;
+                        end
+                        xCenter=validationX(plotRow);
+                        yLower=validationPlotBand(bandRows(1),1);
+                        yUpper=validationPlotBand(bandRows(1),2);
+                        fill([xCenter-halfWidth; xCenter+halfWidth; ...
+                            xCenter+halfWidth; xCenter-halfWidth], ...
+                            [yLower; yLower; yUpper; yUpper], ...
+                            bandFillColors{iBandGroup},'EdgeColor','none', ...
+                            'HandleVisibility','off');
                     end
                 end
             end
@@ -1265,11 +1289,20 @@ if validation>0
         for iBandGroup=1:2
             groupIndices=find(validationBandGroupMasks{iBandGroup});
             if ~isempty(groupIndices)
-                hBand=plot( ...
-                    validationX(validationPlotRows(groupIndices)), ...
-                    validationPlotBand(groupIndices,:),'--', ...
-                    'Color',bandLineColors{iBandGroup}, ...
-                    'DisplayName',bandLabels{iBandGroup});
+                if numel(groupIndices)==1
+                    xCenter=validationX( ...
+                        validationPlotRows(groupIndices));
+                    yLimits=validationPlotBand(groupIndices,:);
+                    hBand=plot([xCenter xCenter],yLimits,'--', ...
+                        'Color',bandLineColors{iBandGroup}, ...
+                        'DisplayName',bandLabels{iBandGroup});
+                else
+                    hBand=plot( ...
+                        validationX(validationPlotRows(groupIndices)), ...
+                        validationPlotBand(groupIndices,:),'--', ...
+                        'Color',bandLineColors{iBandGroup}, ...
+                        'DisplayName',bandLabels{iBandGroup});
+                end
                 if numel(hBand)>1
                     set(hBand(2:end),'HandleVisibility','off')
                 end
@@ -1277,9 +1310,17 @@ if validation>0
         end
         xline(validationX(nTrain),'Color',[0.4 0.4 0.4], ...
             'HandleVisibility','off');
+        validationRightPad=shortForecastRightPadding( ...
+            validationX,nTrain,nforeValidation);
+        if validationRightPad>0
+            validationXLimits=xlim;
+            validationXLimits(2)=max(validationXLimits(2), ...
+                validationX(end)+validationRightPad);
+            xlim(validationXLimits)
+        end
         grid on
         if isdatetime(outFORE.dates)
-            datetick('x','mmm-yy')
+            datetick('x','mmm-yy','keeplimits')
             xlabel('Time')
         elseif isduration(outFORE.dates)
             xlabel('Time (seconds)')
@@ -1310,8 +1351,14 @@ if validation>0
                 nexttile
                 plot(validationX,componentValues{ic},'LineWidth',1.1)
                 xline(validationX(nTrain),'Color',[0.4 0.4 0.4]);
+                if validationRightPad>0
+                    validationXLimits=xlim;
+                    validationXLimits(2)=max(validationXLimits(2), ...
+                        validationX(end)+validationRightPad);
+                    xlim(validationXLimits)
+                end
                 if isdatetime(outFORE.dates)
-                    datetick('x','mmm-yy')
+                    datetick('x','mmm-yy','keeplimits')
                 end
                 ylabel(componentLabels{ic},'Interpreter','none')
                 grid on
@@ -2200,6 +2247,8 @@ if plots==1 || plots==2
 
     figure('Name',titl,'NumberTitle','off');
     yfore=yhat;
+    forecastRightPad=shortForecastRightPadding( ...
+        datesnumeric,n,nfore);
     bandPlotMask=all(isfinite(confband),2);
     bandPlotRows=(1:numel(bandPlotMask))';
     bandPlotGroupMasks={bandPlotMask & bandPlotRows<=n, ...
@@ -2227,6 +2276,28 @@ if plots==1 || plots==2
                         flipud(confband(bandRows,2))], ...
                         bandFillColors{iBandGroup},'EdgeColor','none', ...
                         'HandleVisibility','off');
+                else
+                    pointRow=bandRows(1);
+                    if pointRow>1
+                        halfWidth=abs(datesnumeric(pointRow)- ...
+                            datesnumeric(pointRow-1))/2;
+                    elseif numel(datesnumeric)>1
+                        halfWidth=abs(datesnumeric(2)- ...
+                            datesnumeric(1))/2;
+                    else
+                        halfWidth=0.5;
+                    end
+                    if ~(isfinite(halfWidth) && halfWidth>0)
+                        halfWidth=0.5;
+                    end
+                    xCenter=datesnumeric(pointRow);
+                    yLower=confband(pointRow,1);
+                    yUpper=confband(pointRow,2);
+                    fill([xCenter-halfWidth; xCenter+halfWidth; ...
+                        xCenter+halfWidth; xCenter-halfWidth], ...
+                        [yLower; yLower; yUpper; yUpper], ...
+                        bandFillColors{iBandGroup},'EdgeColor','none', ...
+                        'HandleVisibility','off');
                 end
             end
         end
@@ -2245,19 +2316,33 @@ if plots==1 || plots==2
     for iBandGroup=1:2
         groupIndices=find(bandPlotGroupMasks{iBandGroup});
         if ~isempty(groupIndices)
-            plot(datesnumeric(groupIndices),confband(groupIndices,:), ...
-                'Color',bandLineColors{iBandGroup}, ...
-                'LineStyle',syb{3},'LineWidth',2);
-        end
-    end
-    if hasDateAxis
-        datetick('x','mmm-yy');
-        if ~verLessThanFS('8.4')
-            set(gca,'XTickLabelRotation',90);
+            if numel(groupIndices)==1
+                xCenter=datesnumeric(groupIndices);
+                yLimits=confband(groupIndices,:);
+                plot([xCenter xCenter],yLimits, ...
+                    'Color',bandLineColors{iBandGroup}, ...
+                    'LineStyle',syb{3},'LineWidth',2);
+            else
+                plot(datesnumeric(groupIndices),confband(groupIndices,:), ...
+                    'Color',bandLineColors{iBandGroup}, ...
+                    'LineStyle',syb{3},'LineWidth',2);
+            end
         end
     end
     n05=0.5*sum(datesnumeric(n:n+1));
     xline(n05,'color','r')
+    if forecastRightPad>0
+        forecastXLimits=xlim;
+        forecastXLimits(2)=max(forecastXLimits(2), ...
+            datesnumeric(end)+forecastRightPad);
+        xlim(forecastXLimits)
+    end
+    if hasDateAxis
+        datetick('x','mmm-yy','keeplimits');
+        if ~verLessThanFS('8.4')
+            set(gca,'XTickLabelRotation',90);
+        end
+    end
 
     % ax=axis;
     % ylimits=ax(3:4);
@@ -2299,6 +2384,29 @@ if  plots==2
                         bandFillColors{iBandGroup},'EdgeColor','none', ...
                         'HandleVisibility','off');
                     hold('on')
+                else
+                    pointRow=bandRows(1);
+                    if pointRow>1
+                        halfWidth=abs(datesnumeric(pointRow)- ...
+                            datesnumeric(pointRow-1))/2;
+                    elseif numel(datesnumeric)>1
+                        halfWidth=abs(datesnumeric(2)- ...
+                            datesnumeric(1))/2;
+                    else
+                        halfWidth=0.5;
+                    end
+                    if ~(isfinite(halfWidth) && halfWidth>0)
+                        halfWidth=0.5;
+                    end
+                    xCenter=datesnumeric(pointRow);
+                    yLower=confband(pointRow,1);
+                    yUpper=confband(pointRow,2);
+                    fill([xCenter-halfWidth; xCenter+halfWidth; ...
+                        xCenter+halfWidth; xCenter-halfWidth], ...
+                        [yLower; yLower; yUpper; yUpper], ...
+                        bandFillColors{iBandGroup},'EdgeColor','none', ...
+                        'HandleVisibility','off');
+                    hold('on')
                 end
             end
         end
@@ -2310,80 +2418,114 @@ if  plots==2
     for iBandGroup=1:2
         groupIndices=find(bandPlotGroupMasks{iBandGroup});
         if ~isempty(groupIndices)
-            plot(datesnumeric(groupIndices),confband(groupIndices,:), ...
-                '--','Color',bandLineColors{iBandGroup},'LineWidth',lwd)
+            if numel(groupIndices)==1
+                xCenter=datesnumeric(groupIndices);
+                yLimits=confband(groupIndices,:);
+                plot([xCenter xCenter],yLimits,'--', ...
+                    'Color',bandLineColors{iBandGroup},'LineWidth',lwd)
+            else
+                plot(datesnumeric(groupIndices),confband(groupIndices,:), ...
+                    '--','Color',bandLineColors{iBandGroup}, ...
+                    'LineWidth',lwd)
+            end
         end
-    end
-    if hasDateAxis
-        datetick('x','mmm-yy');
     end
     xline(n05)
     title('Real and fitted values')
     ax=axis;
     ylimits=ax(3:4);
     xlimits=datesnumeric([1 end]);
+    if forecastRightPad>0
+        xlimits(2)=xlimits(2)+forecastRightPad;
+    end
     const=mean(outFORE.signal(1:n));
     xlim(xlimits)
+    if hasDateAxis
+        datetick('x','mmm-yy','keeplimits');
+    end
     nexttile
     % Time series decomposition
     plot(datesnumeric,outFORE.trend,'k--','LineWidth',lwd)
-    if hasDateAxis
-        datetick('x','mmm-yy');
-    end
     xline(n05)
     title('Trend')
     ylim(ylimits)
     xlim(xlimits)
+    if hasDateAxis
+        datetick('x','mmm-yy','keeplimits');
+    end
 
     if numel(outFORE.seasonal)>1
         nexttile
         plot(datesnumeric,outFORE.seasonal,'k--','LineWidth',lwd)
-        if hasDateAxis
-            datetick('x','mmm-yy');
-        end
         xline(n05)
         title('(Time varying) seasonal')
         ylim(ylimits-const)
         xlim(xlimits)
+        if hasDateAxis
+            datetick('x','mmm-yy','keeplimits');
+        end
     end
 
     if length(outFORE.Xexpl)>1
         nexttile
         plot(datesnumeric,outFORE.Xexpl,'k--','LineWidth',lwd)
-        if hasDateAxis
-            datetick('x','mmm-yy');
-        end
         xline(n05)
         title('Explanatory-variable contribution')
         ylim(ylimits-const)
         xlim(xlimits)
+        if hasDateAxis
+            datetick('x','mmm-yy','keeplimits');
+        end
     end
 
     if length(outFORE.XAR)>1
         nexttile
         plot(datesnumeric,outFORE.XAR,'k--','LineWidth',lwd)
-        if hasDateAxis
-            datetick('x','mmm-yy');
-        end
         xline(n05)
         title('Autoregressive component')
         ylim(ylimits-const)
         xlim(xlimits)
+        if hasDateAxis
+            datetick('x','mmm-yy','keeplimits');
+        end
     end
 
     if length(outFORE.lshift)>1
         nexttile
         plot(datesnumeric,outFORE.lshift,'k--','LineWidth',lwd)
-        if hasDateAxis
-            datetick('x','mmm-yy');
-        end
         xline(n05)
         title('Level shift component')
         ylim(ylimits-const)
         xlim(xlimits)
+        if hasDateAxis
+            datetick('x','mmm-yy','keeplimits');
+        end
     end
     set(gcf,'Tag','decompTS');
 end
+
+    function padding=shortForecastRightPadding(xcoords,nObserved,nForecast)
+        % Add plot-only room after a short horizon so its bands and point
+        % markers do not sit against the right edge of the axes.
+        padding=0;
+        if nObserved<2 || nForecast<1 || ...
+                nForecast>max(2,0.1*nObserved) || ...
+                numel(xcoords)<nObserved
+            return
+        end
+        observedX=xcoords(1:nObserved);
+        timeSteps=abs(diff(observedX(:)));
+        timeSteps=timeSteps(isfinite(timeSteps) & timeSteps>0);
+        if isempty(timeSteps)
+            return
+        end
+        typicalStep=median(timeSteps);
+        historicalSpan=abs(observedX(end)-observedX(1));
+        padding=max(0.05*historicalSpan,2*typicalStep);
+        if ~(isfinite(padding) && padding>0)
+            padding=2*typicalStep;
+        end
+    end
 
     function [yhat,yhattrend,yhatseaso,yhatX,yhatlshift]=lik(beta0)
 
