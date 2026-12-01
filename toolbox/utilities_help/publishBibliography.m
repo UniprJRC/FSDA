@@ -157,7 +157,7 @@ function [fstring,citsCell]=publishBibliography(InputCell,OUT, varargin)
 
 %{
     % Example of use of option outputDir.
-    % Create bibiography.html in the main root of FSDA.
+    % Create bibliography.html in the main root of FSDA.
     FileName='addFSDA2path';
     FullPath=which(FileName);
     %Navigate to the main folder of FSDA
