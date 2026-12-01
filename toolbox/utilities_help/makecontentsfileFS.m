@@ -128,7 +128,7 @@ function [out, Excluded]=makecontentsfileFS(varargin)
 %
 % References:
 %
-% Copyright 2008-2025.
+% Copyright 2008-2026.
 % Written by FSDA team
 %
 %<a href="matlab: docsearchFS('makecontentsfileFS')">Link to the help page for this function</a>
@@ -229,8 +229,13 @@ else
     ldirpath=1;
 end
 
-% lineSep = character which defines line separator
-lineSep = char(java.lang.System.getProperty('line.separator'));
+% Use the native line ending for the current operating system.
+% if ispc
+%     lineSep = sprintf('\r\n');
+% else
+%     lineSep = sprintf('\n');
+% end
+lineSep=newline;
 
 % Initialize out with a large number of rows
 
