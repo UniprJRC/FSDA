@@ -479,9 +479,9 @@ generictol = 1e-8;
 
 % Tolerance to declare a subset as singular
 % It was set to
-% tolMCDdef=exp(-50*v);
+tolMCDdef=exp(-50*v);
 % but this is useless, as the roundoff level is eps = 2^(-52)
-tolMCDdef=eps('double');
+% tolMCDdef=eps('double');
 
 % if smallsamplecor ==1 (then small sample correction factor is applied to the
 % estimate of the scale)
