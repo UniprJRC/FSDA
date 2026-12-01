@@ -49,10 +49,11 @@ function setToolboxStartEnd(toolboxFile, varargin)
 % Acknowledgements:
 %
 % We would like to thank Jos Martin and the packaging team of Mathworks.
-% Note that this routine is java based.
+% This routine edits the two release-compatibility values in the project
+% file directly and does not require Java.
 %
 %
-% Copyright 2008-2025.
+% Copyright 2008-2026.
 % Written by FSDA team
 %
 %
@@ -121,10 +122,13 @@ function setToolboxStartEnd(toolboxFile, varargin)
 
 %% Beginning of code
 
-% Verify the file exists
+% Validate and resolve the project file path.
 validateattributes(toolboxFile,{'char','string'},{'scalartext'}, ...
     'matlab.addons.toolbox.toolboxStartEnd','ToolboxFile',1)
 toolboxFile = char(toolboxFile);
+if ~local_is_absolute_path(toolboxFile)
+    toolboxFile = fullfile(pwd,toolboxFile);
+end
 if exist(toolboxFile, 'file') ~= 2
     error(message('FSDA:setToolboxStartEnd:ToolboxFileNotFound',toolboxFile));
 end
@@ -159,64 +163,121 @@ if isempty(endVersion)
     endVersion=['R' version('-release')];
 end
 
-if isempty(startVersion)
-    oldestVersion =num2str(str2num(endVersion(2:5))-5);
-    startVersion=endVersion;
-    startVersion(2:5)=oldestVersion;
-end
-
-% Validate oldestVersion & startVersion
-validateattributes(startVersion,{'char','string'},{'scalartext'}, ...
-    'startVersion','Version')
 validateattributes(endVersion,{'char','string'},{'scalartext'}, ...
-    'startVersion','Version')
-cstartVersion=char(startVersion);
+    'endVersion','Version')
 cendVersion=char(endVersion);
 
-if length(cstartVersion)~=6 ||  cstartVersion(1)~=82
-    error('FSDA:setToolboxStartEnd:WrongInputOpt',['startVersion must be in the format R[4digitsyear][a|b]...' ...
+if isempty(regexp(cendVersion,'^R[0-9]{4}[ab]$','once'))
+    error('FSDA:setToolboxStartEnd:WrongInputOpt', ...
+        ['endVersion must be in the format R[4digitsyear][a|b]...' ...
         ' For example ''R2020a''']);
-elseif length(cendVersion)~=6 ||  cendVersion(1)~=82
-    error('FSDA:setToolboxStartEnd:WrongInputOpt',['EndVersion must be in the format R[4digitsyear][a|b]...' ...
-        ' For example ''R2020a''']);
-else
 end
 
-% Get the absolute path to the file in case it was input as a relative path
-if ~java.io.File(toolboxFile).isAbsolute
-    toolboxFile = fullfile(pwd,toolboxFile);
+if isempty(startVersion)
+    oldestYear = str2double(cendVersion(2:5))-5;
+    cstartVersion = [cendVersion(1) sprintf('%04d',oldestYear) ...
+        cendVersion(6)];
+else
+    validateattributes(startVersion,{'char','string'},{'scalartext'}, ...
+        'startVersion','Version')
+    cstartVersion = char(startVersion);
+end
+
+if isempty(regexp(cstartVersion,'^R[0-9]{4}[ab]$','once'))
+    error('FSDA:setToolboxStartEnd:WrongInputOpt',['startVersion must be in the format R[4digitsyear][a|b]...' ...
+        ' For example ''R2020a''']);
 end
 
 [~,~,ext] = fileparts(toolboxFile);
-switch lower(ext)
-    case '.prj' % the input must be a .prj file
-        service = com.mathworks.toolbox_packaging.services.ToolboxPackagingService;
-
-        % Load the project
-        try
-            configKey = service.openProject(toolboxFile);
-            c = onCleanup(@()service.closeProject(configKey));
-        catch e
-            error(message('MATLAB:toolbox_packaging:packaging:InvalidToolboxProjectFile',toolboxFile));
-        end
-
-        % Fetch the current version
-        config = service.getConfiguration(configKey);
-
-        % Set Oldest and Newest version
-        try
-            config.setParamAsString('param.release.start', startVersion);
-            config.setParamAsString('param.release.end', endVersion);
-        catch e
-            error('FSDA:setToolboxStartEnd:NotRun','Unable to set start and end values');
-        end
-        if (~service.save(configKey))
-            error(message('MATLAB:toolbox_packaging:packaging:SaveFailed', toolboxFile));
-        end
-    otherwise
-        error(message('MATLAB:toolbox_packaging:packaging:InvalidFile',toolboxFile));
+if ~strcmpi(ext,'.prj')
+    error(message('MATLAB:toolbox_packaging:packaging:InvalidFile',toolboxFile));
 end
 
+% Read the project as bytes. The tags and release strings are ASCII, so this
+% preserves all other bytes, including any non-ASCII metadata and line endings.
+fid = fopen(toolboxFile,'rb');
+if fid == -1
+    error('FSDA:setToolboxStartEnd:ReadFailed', ...
+        'Unable to open the toolbox project file for reading: %s',toolboxFile);
+end
+fileCleanup = onCleanup(@() fclose(fid));
+projectBytes = fread(fid,inf,'*uint8')';
+clear fileCleanup
+
+projectText = char(projectBytes);
+projectText = local_replace_xml_value(projectText, ...
+    'param.release.start',cstartVersion);
+projectText = local_replace_xml_value(projectText, ...
+    'param.release.end',cendVersion);
+updatedBytes = uint8(projectText);
+
+if ~isequal(projectBytes,updatedBytes)
+    local_write_bytes_atomically(toolboxFile,updatedBytes);
+end
+
+end
+
+% -------------------------------------------------------------------------
+function tf = local_is_absolute_path(pathName)
+%local_is_absolute_path determines whether a path is absolute.
+
+if ispc
+    tf = ~isempty(regexp(pathName, ...
+        '^(?:[A-Za-z]:[\\/]|\\\\|/)','once'));
+else
+    tf = pathName(1) == filesep;
+end
+end
+
+% -------------------------------------------------------------------------
+function text = local_replace_xml_value(text,tag,value)
+%local_replace_xml_value replaces the text of one uniquely named XML element.
+
+escapedTag = regexptranslate('escape',tag);
+pattern = ['(<',escapedTag,'>)[^<]*(</',escapedTag,'>)'];
+[startIndex,endIndex,tokens] = regexp(text,pattern, ...
+    'start','end','tokens');
+
+if numel(startIndex) ~= 1
+    error('FSDA:setToolboxStartEnd:InvalidToolboxProjectFile', ...
+        ['Expected exactly one <%s> element in the toolbox project ' ...
+        'file; found %d.'],tag,numel(startIndex));
+end
+
+element = [tokens{1}{1} value tokens{1}{2}];
+text = [text(1:startIndex-1) element text(endIndex+1:end)];
+end
+
+% -------------------------------------------------------------------------
+function local_write_bytes_atomically(fileName,bytes)
+%local_write_bytes_atomically writes bytes to a temporary file before replacing.
+
+folderName = fileparts(fileName);
+temporaryFile = [tempname(folderName) '.tmp'];
+fid = fopen(temporaryFile,'wb');
+if fid == -1
+    error('FSDA:setToolboxStartEnd:WriteFailed', ...
+        'Unable to create a temporary file beside %s.',fileName);
+end
+
+numberWritten = fwrite(fid,bytes,'uint8');
+closeStatus = fclose(fid);
+if numberWritten ~= numel(bytes) || closeStatus ~= 0
+    if exist(temporaryFile,'file') == 2
+        delete(temporaryFile);
+    end
+    error('FSDA:setToolboxStartEnd:WriteFailed', ...
+        'Unable to write the updated toolbox project file.');
+end
+
+[ok,messageText] = movefile(temporaryFile,fileName,'f');
+if ~ok
+    if exist(temporaryFile,'file') == 2
+        delete(temporaryFile);
+    end
+    error('FSDA:setToolboxStartEnd:WriteFailed', ...
+        'Unable to replace the toolbox project file: %s',messageText);
+end
 end
 
 %FScategory:UTIHELP
