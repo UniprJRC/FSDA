@@ -58,11 +58,11 @@ function out=FSMmmdrs(Y,varargin)
 %
 %      plots :  scalar. If equal to one a plot of random starts minimum
 %               Mahalanobis residual appears  on the screen with 1%, 50% and
-%               99% confidence bands else (default) no plot is shown. 
+%               99% confidence bands else (default) no plot is shown.
 %               The scale (ylim) for the y axis is defined as follows:
 %               ylim(2) is the maximum between the values of mmd in steps
 %               [n*0.2 n] and the final value of the 99 per cent envelope
-%               multiplied by 1.1. 
+%               multiplied by 1.1.
 %               ylim(1) is the minimum between the
 %               values of mmd in steps [n*0.2 n] and the 1 per cent
 %               envelope multiplied by 0.9.
@@ -384,7 +384,7 @@ if ~isempty(UserOptions)
     end
     % Check if user options are valid options
     aux.chkoptions(options,UserOptions)
-    
+
     % Write in structure 'options' the options chosen by the user
     for i=1:2:length(varargin)
         options.(varargin{i})=varargin{i+1};
@@ -406,7 +406,7 @@ bsbsteps    = options.bsbsteps;
 if bsbsteps == 0
     BBrs  = zeros(n,n-init+1,nsimul);
 else
-    
+
     if ~isempty(bsbsteps(bsbsteps<init))
         % The following warning is shown just if the user has supplied vector
         % bsbsteps
@@ -435,23 +435,23 @@ end
 
 progbar = [];
 
-if msg == 1 
+if msg == 1
     progbar = ProgressBar(nsimul);
 end
 
 %% parfor loop
 parfor (j = 1:nsimul , numpool)
-    %for j=1:nsimul;
+    %    for j=1:nsimul
     [mmd,~,BB] = FSMmmd(Y,0,'init',init,...
         'nocheck',1,'msg',0,'bsbsteps',bsbsteps);
-    
+
     % Store minimum Mahalanobis distance
-    if ~isnan(mmd)
+    if  size(mmd,2)>1
         % Store units forming subset at each step
         BBrs(:,:,j) = BB;
         mmdrs(:,j+1) = real(mmd(:,2));
     end
-    
+
     if msg==1
         if numpool>0
             progbar.progress;   %#ok<PFBNS>
@@ -464,13 +464,13 @@ parfor (j = 1:nsimul , numpool)
             end
         end
     end
-    
+
 end
 
 %% Close pool and show messages if required
 tend = toc(tstart);
 
-if msg==1 
+if msg==1
     if numpool>0
         progbar.stop;
     end
@@ -485,30 +485,30 @@ end
 %% Plot statistic with random starts
 
 if plots==1
-    
+
     tagfig  = 'pl_mmdrs';
     ylab    = 'Minimum Mahalanobis distance';
     xlab    = 'Subset size m';
-    
-    
+
+
     % Plot lines of empirical quantiles
     plot(mmdrs(:,1), mmdrs(:,2:end), 'tag',tagfig);
     hold('on');
-    
+
     % Compute teoretical quantiles for minimum deletion residual using
     % order statistics
     quantilesT = FSMenvmmd(n,v,'init',init);
-    
+
     % Plots lines of theoretical quantiles
     line(quantilesT(:,1),quantilesT(:,2:4), ...
         'LineStyle','-','Color','r','LineWidth',2,'tag','env');
-    
+
     maxacc=quantilesT(end,end)*1.1;
     minac=quantilesT(1,2)*0.9;
     indmmdrs=find(mmdrs(:,1)==round(n*0.2),1);
     mdrrstmp = mmdrs(:,2:end);
     mdrrstmp(1:indmmdrs,:) = NaN;
-    
+
     ax = get(gca,'YLim');
     if ax(2)>maxacc
         maxylim  = max([maxacc max(mdrrstmp(:))]);
@@ -521,7 +521,7 @@ if plots==1
         minylim=ax(1);
     end
     set(gca,'YLim',[minylim maxylim]);
-    
+
     % axes labels
     xlabel(xlab);
     ylabel(ylab);
