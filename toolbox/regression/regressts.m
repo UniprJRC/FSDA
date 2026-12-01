@@ -844,9 +844,20 @@ if trendHPYN
     end
     if seasonalPenaltyActive
         seasonalCols=ntrend+(1:nseaso);
+        nonSeasonalCols=setdiff(1:size(Xsel,2),seasonalCols);
+        nNonSeasonal=numel(nonSeasonalCols);
+        nSeasonalNull=size(seasonalPenaltyNullBasis,2);
         penaltyNullBasis=sparse(size(Xsel,2), ...
-            size(seasonalPenaltyNullBasis,2));
-        penaltyNullBasis(seasonalCols,:)=seasonalPenaltyNullBasis;
+            nNonSeasonal+nSeasonalNull);
+        if nNonSeasonal>0
+            penaltyNullBasis(nonSeasonalCols,1:nNonSeasonal)= ...
+                speye(nNonSeasonal);
+        end
+        if nSeasonalNull>0
+            nullCols=nNonSeasonal+(1:nSeasonalNull);
+            penaltyNullBasis(seasonalCols,nullCols)= ...
+                seasonalPenaltyNullBasis;
+        end
         outHP=hpfilterFS(y,'bsb',bsb,'X',Xsel,'lambda',lambdaHP, ...
             'fitonly',true,'betaPenalty',seasonalPenaltyMatrix, ...
             'betaPenaltyNullBasis',penaltyNullBasis);
