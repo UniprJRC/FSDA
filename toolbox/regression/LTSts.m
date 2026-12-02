@@ -4214,10 +4214,11 @@ if coder.target('MATLAB')
             Ypanel=componentPanelData{ipanel};
             panelNames=componentPanelNames{ipanel};
             if seasonalBarsEnabled && ipanel==seasonalPanelIndex
-                % Use one patch object per seasonal phase so the clickable
-                % legend can hide or show every bar for that phase together.
+                % Use one color for each phase around the seasonal cycle.
                 hasCalendarMonths=s==12 && isTT && isdatetime(rowTimes);
-                seasonColors=parula(s);
+                seasonHue=mod(2/3+(0:s-1)'/s,1);
+                seasonColors=hsv2rgb([seasonHue 0.72*ones(s,1) ...
+                    0.86*ones(s,1)]);
                 if hasCalendarMonths
                     seasonTickLabels={'Jan','Feb','Mar','Apr','May','Jun', ...
                         'Jul','Aug','Sep','Oct','Nov','Dec'};
@@ -4274,6 +4275,7 @@ if coder.target('MATLAB')
                     seasonalTime=componentTime;
                     seasonalValues=Ypanel(:,1);
                     if hasCalendarMonths
+                        % Keep a calendar month's color fixed across years.
                         seasonIndex=month(rowTimes(:));
                     else
                         seasonIndex=mod((0:T-1)',s)+1;
@@ -4295,32 +4297,49 @@ if coder.target('MATLAB')
 
                 plot(ax,seasonalTime([1 end]),[0 0],'k-', ...
                     'LineWidth',0.8);
-                seasonalLegendAxes=ax;
-                for iseason=1:s
-                    seasonRows=(seasonIndex==iseason);
-                    if ~any(seasonRows)
-                        continue
+                if seasonalIsTimeVarying && s<=24
+                    seasonalLegendAxes=ax;
+                    for iseason=1:s
+                        seasonRows=(seasonIndex==iseason);
+                        if ~any(seasonRows)
+                            continue
+                        end
+                        barCenters=seasonalTime(seasonRows);
+                        barValues=seasonalValues(seasonRows);
+                        if fixedSeasonalBars
+                            halfWidth=seasonalHalfBarWidth;
+                        else
+                            halfWidth=seasonalHalfBarWidth(seasonRows);
+                        end
+                        xLeft=(barCenters-halfWidth(:))';
+                        xRight=(barCenters+halfWidth(:))';
+                        yTop=barValues(:)';
+                        xVertices=[xLeft; xRight; xRight; xLeft];
+                        yVertices=[zeros(1,numel(yTop)); zeros(1,numel(yTop)); ...
+                            yTop; yTop];
+                        hSeason=patch(ax,xVertices,yVertices, ...
+                            seasonColors(iseason,:), ...
+                            'EdgeColor',seasonalEdgeColor, ...
+                            'DisplayName',phaseLegendLabels{iseason});
+                        seasonalLegendHandles(end+1,1)=hSeason;
+                        seasonalLegendLabels{end+1,1}= ...
+                            phaseLegendLabels{iseason};
                     end
-                    barCenters=seasonalTime(seasonRows);
-                    barValues=seasonalValues(seasonRows);
+                else
                     if fixedSeasonalBars
-                        halfWidth=seasonalHalfBarWidth;
+                        seasonalBars=bar(ax,seasonalTime,seasonalValues,0.8);
+                        seasonalBars.FaceColor='flat';
+                        seasonalBars.CData=seasonColors;
+                        seasonalBars.EdgeColor=[0.35 0.35 0.35];
                     else
-                        halfWidth=seasonalHalfBarWidth(seasonRows);
+                        seasonalBars=bar(ax,seasonalTime,seasonalValues,0.8);
+                        seasonalBars.FaceColor='flat';
+                        seasonalBars.CData=seasonIndex;
+                        seasonalBars.CDataMapping='scaled';
+                        seasonalBars.EdgeColor='none';
+                        colormap(ax,seasonColors);
+                        set(ax,'CLim',[0.5 s+0.5]);
                     end
-                    xLeft=(barCenters-halfWidth(:))';
-                    xRight=(barCenters+halfWidth(:))';
-                    yTop=barValues(:)';
-                    xVertices=[xLeft; xRight; xRight; xLeft];
-                    yVertices=[zeros(1,numel(yTop)); zeros(1,numel(yTop)); ...
-                        yTop; yTop];
-                    hSeason=patch(ax,xVertices,yVertices, ...
-                        seasonColors(iseason,:), ...
-                        'EdgeColor',seasonalEdgeColor, ...
-                        'DisplayName',phaseLegendLabels{iseason});
-                    seasonalLegendHandles(end+1,1)=hSeason;
-                    seasonalLegendLabels{end+1,1}= ...
-                        phaseLegendLabels{iseason};
                 end
             else
                 for icol=1:size(Ypanel,2)
@@ -4390,9 +4409,9 @@ if coder.target('MATLAB')
                 xlabel(ax,'Time');
             end
         end
-        % Keep the clickable legend compact: use one row for up to 12
-        % phases, two rows for 13-20 phases, and omit it for longer cycles.
-        if seasonalIsTimeVarying && s<=20 && ...
+        % Use one legend row through 12 phases and two rows through 24.
+        % Longer cycles are too dense for this figure.
+        if seasonalIsTimeVarying && s<=24 && ...
                 ~isempty(seasonalLegendHandles)
             if s<=12
                 legendColumns=numel(seasonalLegendLabels);
@@ -6167,4 +6186,3 @@ end
 end
 
 %FScategory:REG-Regression
-
