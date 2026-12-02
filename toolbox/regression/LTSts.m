@@ -4138,16 +4138,20 @@ if coder.target('MATLAB')
     if plotComponents
         comp=out.components;
         if seasonalDummy
-            seasonalIsTimeVarying=seasonalTimeOrder>0;
+            seasonalIsTimeVarying=seasonalTimeOrder>0 || ...
+                seasonalPenaltyActive;
         else
             % For harmonics, time variation is encoded in varampl; the
             % legacy seasonalTimeOrder default does not imply evolution.
-            seasonalIsTimeVarying=varampl>0;
+            seasonalIsTimeVarying=varampl>0 || seasonalPenaltyActive;
         end
         fixedSeasonalBars=seasonal>0 && T>=s && ...
             ~seasonalPenaltyActive && ~seasonalIsTimeVarying;
         seasonalBarsEnabled=seasonal>0;
         seasonalPanelIndex=0;
+        seasonalLegendAxes=[];
+        seasonalLegendHandles=gobjects(0,1);
+        seasonalLegendLabels={};
         componentPanelData=cell(1,1);
         componentPanelData{1}=[yin(:) comp.fitted(:)];
         componentPanelNames=cell(1,1);
@@ -4210,48 +4214,53 @@ if coder.target('MATLAB')
             Ypanel=componentPanelData{ipanel};
             panelNames=componentPanelNames{ipanel};
             if seasonalBarsEnabled && ipanel==seasonalPanelIndex
-                % Use one bar per seasonal phase for a fixed profile, and
-                % one bar per observation for an evolving profile. A
-                % continuous colormap assigns the same color to each phase.
+                % Use one patch object per seasonal phase so the clickable
+                % legend can hide or show every bar for that phase together.
                 hasCalendarMonths=s==12 && isTT && isdatetime(rowTimes);
                 seasonColors=parula(s);
+                if hasCalendarMonths
+                    seasonTickLabels={'Jan','Feb','Mar','Apr','May','Jun', ...
+                        'Jul','Aug','Sep','Oct','Nov','Dec'};
+                elseif s==12
+                    seasonTickLabels=arrayfun(@(im)sprintf('Month %d',im), ...
+                        1:s,'UniformOutput',false);
+                elseif s==52
+                    seasonTickLabels=arrayfun(@(iw)sprintf('w%d',iw), ...
+                        1:s,'UniformOutput',false);
+                elseif s==4
+                    seasonTickLabels=arrayfun(@(iq)sprintf('Q%d',iq), ...
+                        1:s,'UniformOutput',false);
+                else
+                    seasonTickLabels=arrayfun(@(ip)sprintf('Season %d',ip), ...
+                        1:s,'UniformOutput',false);
+                end
+                if s==12
+                    phaseLegendLabels=arrayfun(@(im)sprintf('M%d',im), ...
+                        1:s,'UniformOutput',false);
+                elseif s==4
+                    phaseLegendLabels=arrayfun(@(iq)sprintf('Q%d',iq), ...
+                        1:s,'UniformOutput',false);
+                elseif s==52
+                    phaseLegendLabels=arrayfun(@(iw)sprintf('W%d',iw), ...
+                        1:s,'UniformOutput',false);
+                else
+                    phaseLegendLabels=arrayfun(@(ip)sprintf('S%d',ip), ...
+                        1:s,'UniformOutput',false);
+                end
+
                 if fixedSeasonalBars
+                    seasonalTime=(1:s)';
+                    seasonalValues=Ypanel(1:s,1);
+                    seasonIndex=(1:s)';
                     if hasCalendarMonths
-                        monthLabels={'Jan','Feb','Mar','Apr','May','Jun', ...
-                            'Jul','Aug','Sep','Oct','Nov','Dec'};
-                    elseif s==12
-                        monthLabels=arrayfun(@(im)sprintf('Month %d',im), ...
-                            1:s,'UniformOutput',false);
-                    end
-                    if s==52
-                        phaseLabels=arrayfun(@(iw)sprintf('w%d',iw), ...
-                            1:s,'UniformOutput',false);
-                    elseif s==4
-                        phaseLabels=arrayfun(@(iq)sprintf('Q%d',iq), ...
-                            1:s,'UniformOutput',false);
-                    elseif s~=12 && s<=52
-                        phaseLabels=arrayfun(@(ip)sprintf('Season %d',ip), ...
-                            1:s,'UniformOutput',false);
-                    end
-                    monthProfile=Ypanel(1:s,1);
-                    if hasCalendarMonths
-                        % The model's seasonal cycle starts at the first row
-                        % of the timetable; reorder it to calendar months.
+                        % Reorder the seasonal cycle to calendar months.
                         phaseMonths=mod(month(rowTimes(1))-1+(0:s-1),12)+1;
                         calendarProfile=zeros(s,1);
-                        calendarProfile(phaseMonths)=monthProfile;
-                        monthProfile=calendarProfile;
+                        calendarProfile(phaseMonths)=seasonalValues;
+                        seasonalValues=calendarProfile;
                     end
-                    seasonalBars=bar(ax,1:s,monthProfile,0.8);
-                    seasonalBars.FaceColor='flat';
-                    seasonalBars.CData=seasonColors;
-                    seasonalBars.EdgeColor=[0.35 0.35 0.35];
-                    plot(ax,[0.5 s+0.5],[0 0],'k-','LineWidth',0.8);
-                    if s==12
-                        set(ax,'XTick',1:s,'XTickLabel',monthLabels, ...
-                            'XLim',[0.5 s+0.5]);
-                    elseif s<=52
-                        set(ax,'XTick',1:s,'XTickLabel',phaseLabels, ...
+                    if s<=52
+                        set(ax,'XTick',1:s,'XTickLabel',seasonTickLabels, ...
                             'XLim',[0.5 s+0.5]);
                     else
                         seasonTick=unique([1:ceil(s/52):s,s]);
@@ -4259,22 +4268,59 @@ if coder.target('MATLAB')
                             arrayfun(@(ip)sprintf('S%d',ip),seasonTick, ...
                             'UniformOutput',false),'XLim',[0.5 s+0.5]);
                     end
+                    seasonalHalfBarWidth=0.4;
+                    seasonalEdgeColor=[0.35 0.35 0.35];
                 else
+                    seasonalTime=componentTime;
+                    seasonalValues=Ypanel(:,1);
                     if hasCalendarMonths
-                        % Keep a calendar month's color fixed across years.
                         seasonIndex=month(rowTimes(:));
                     else
                         seasonIndex=mod((0:T-1)',s)+1;
                     end
-                    seasonalBars=bar(ax,componentTime,Ypanel(:,1),0.8);
-                    seasonalBars.FaceColor='flat';
-                    seasonalBars.CData=seasonIndex;
-                    seasonalBars.CDataMapping='scaled';
-                    seasonalBars.EdgeColor='none';
-                    colormap(ax,seasonColors);
-                    set(ax,'CLim',[0.5 s+0.5]);
-                    plot(ax,componentTime([1 end]),[0 0],'k-', ...
-                        'LineWidth',0.8);
+                    if T>1
+                        localStep=diff(seasonalTime(:));
+                        seasonalHalfBarWidth=[localStep(1); ...
+                            min(localStep(1:end-1),localStep(2:end)); ...
+                            localStep(end)]*0.4;
+                    elseif isdatetime(seasonalTime)
+                        seasonalHalfBarWidth=days(0.4);
+                    elseif isduration(seasonalTime)
+                        seasonalHalfBarWidth=seconds(0.4);
+                    else
+                        seasonalHalfBarWidth=0.4;
+                    end
+                    seasonalEdgeColor='none';
+                end
+
+                plot(ax,seasonalTime([1 end]),[0 0],'k-', ...
+                    'LineWidth',0.8);
+                seasonalLegendAxes=ax;
+                for iseason=1:s
+                    seasonRows=(seasonIndex==iseason);
+                    if ~any(seasonRows)
+                        continue
+                    end
+                    barCenters=seasonalTime(seasonRows);
+                    barValues=seasonalValues(seasonRows);
+                    if fixedSeasonalBars
+                        halfWidth=seasonalHalfBarWidth;
+                    else
+                        halfWidth=seasonalHalfBarWidth(seasonRows);
+                    end
+                    xLeft=(barCenters-halfWidth(:))';
+                    xRight=(barCenters+halfWidth(:))';
+                    yTop=barValues(:)';
+                    xVertices=[xLeft; xRight; xRight; xLeft];
+                    yVertices=[zeros(1,numel(yTop)); zeros(1,numel(yTop)); ...
+                        yTop; yTop];
+                    hSeason=patch(ax,xVertices,yVertices, ...
+                        seasonColors(iseason,:), ...
+                        'EdgeColor',seasonalEdgeColor, ...
+                        'DisplayName',phaseLegendLabels{iseason});
+                    seasonalLegendHandles(end+1,1)=hSeason;
+                    seasonalLegendLabels{end+1,1}= ...
+                        phaseLegendLabels{iseason};
                 end
             else
                 for icol=1:size(Ypanel,2)
@@ -4343,6 +4389,24 @@ if coder.target('MATLAB')
             elseif ipanel==nComponentPanels
                 xlabel(ax,'Time');
             end
+        end
+        % Keep the clickable legend compact: use one row for up to 12
+        % phases, two rows for 13-20 phases, and omit it for longer cycles.
+        if seasonalIsTimeVarying && s<=20 && ...
+                ~isempty(seasonalLegendHandles)
+            if s<=12
+                legendColumns=numel(seasonalLegendLabels);
+            else
+                legendColumns=ceil(numel(seasonalLegendLabels)/2);
+            end
+            clickableMultiLegend(seasonalLegendAxes, ...
+                seasonalLegendHandles,seasonalLegendLabels, ...
+                'Location','southoutside','Orientation','horizontal', ...
+                'NumColumns',legendColumns, ...
+                'Interpreter','none');
+            seasonalYLim=get(seasonalLegendAxes,'YLim');
+            set(seasonalLegendAxes,'YLim',seasonalYLim, ...
+                'YLimMode','manual');
         end
     end
 end
@@ -6103,3 +6167,4 @@ end
 end
 
 %FScategory:REG-Regression
+
