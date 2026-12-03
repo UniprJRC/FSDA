@@ -72,7 +72,7 @@ function [E,info]=docembed(docs,varargin)
 %
 %           E: embeddings. Matrix of size n-by-p, of class double. Each row
 %              has length 1.
-%        info: information on the computation. Structure with fields
+%        info: information on the computation. Structure. Structure with fields
 %              backend (the backend actually used), model, pythonexe,
 %              seconds (time of the Python run) and fromcache (true if the
 %              embeddings were read from cachefile).

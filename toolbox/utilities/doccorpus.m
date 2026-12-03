@@ -19,9 +19,9 @@ function [docs,docname,theme,themename]=doccorpus(varargin)
 %
 %   docs :     documents. Cell array of n-by-1 character vectors.
 %              Help text of each function.
-%   docname :  names of the functions. Cell array of n-by-1 character vectors.
-%   theme :    theme of each document. Vector of length n with integers
-%              from 1 to numel(themename).
+%   docname :  names. Names of the functions. Cell array of n-by-1 character vectors.
+%   theme :    theme of each document. Numeric vector. Vector of length n
+%              with integers from 1 to numel(themename).
 %   themename: names of the themes. Cell array of character vectors.
 %              Themes 1-4 are categories of FSDA (regression, robust
 %              clustering, distributions, utilities) and the others are
