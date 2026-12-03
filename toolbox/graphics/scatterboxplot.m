@@ -3,11 +3,15 @@ function h = scatterboxplot(x,y,varargin)
 %
 %<a href="matlab: docsearchFS('scatterboxplot')">Link to the help page for this function</a>
 %
-%  scatterboxplot displays a 2D scatter plot with marginal boxplots. It
-%  receives data in two vectors X and Y, and puts a univariate boxplot on
-%  the horizontal and vertical axes of the plot. x and y must have the same
-%  length. All the name pairs in function scatterhist such as 'Location',
-%  'Group', 'PlotGroup',... can be used inside this function.
+% scatterboxplot displays a 2-D scatter plot with marginal boxplots. It
+% accepts two vectors, X and Y, of equal length and displays a boxplot for
+% each variable along the corresponding plot margin. Name-value arguments
+% accepted by scatterhist can also be specified. Options that affect the
+% scatter plot or its layout, such as 'Location', 'Group', 'Marker', and
+% 'MarkerSize', apply as usual. Options that only affect the marginal
+% histograms do not change the marginal boxplots. Legend entries are
+% clickable: click an entry to toggle the corresponding group or outliers,
+% and double-click an entry to isolate it.
 %
 %  Required input arguments:
 %
@@ -36,6 +40,7 @@ function h = scatterboxplot(x,y,varargin)
 %                 Data Types - character 'on' or 'off'
 %
 %
+%
 %  Output:
 %
 %   h :         Vector of handles. Vector. Contains the three axes handles 
@@ -44,7 +49,7 @@ function h = scatterboxplot(x,y,varargin)
 %               Data Types - single | double.
 % 
 %
-%  See also scatterhist, scatterhistogram
+%  See also scatterhist, scatterhistogram, clickableMultiLegend
 %
 %
 % References:
@@ -70,6 +75,34 @@ function h = scatterboxplot(x,y,varargin)
     %% A 2D scatter plot with marginal boxplots, for grouped data.
     n=100; group=ones(n,1);
     group(1:50)=2; scatterboxplot(randn(n,1),randn(n,1),'Group',group);
+%}
+
+%{
+    %% Use the Location, Group, Marker, MarkerSize, and Legend options.
+    load fisheriris
+    scatterboxplot(meas(:,2),meas(:,3),'Group',species, ...
+        'Location','SouthEast','Marker','+do','MarkerSize',[6 6 6], ...
+        'Legend','on');
+    xlabel('Sepal width');
+    ylabel('Petal length');
+%}
+
+%{
+    % Use PlotGroup to show grouped points and pooled marginal boxplots.
+    load fisheriris
+    scatterboxplot(meas(:,2),meas(:,3),'Group',species, ...
+        'PlotGroup','off','Location','NorthWest');
+    xlabel('Sepal width');
+    ylabel('Petal length');
+%}
+
+%{
+    % Use Color and Marker options without a grouping variable.
+    load fisheriris
+    scatterboxplot(meas(:,2),meas(:,3),'Location','NorthEast', ...
+        'Color','b','Marker','+','MarkerSize',8);
+    xlabel('Sepal width');
+    ylabel('Petal length');
 %}
 
 %{
@@ -106,14 +139,13 @@ if nargin<3
     group=[];
     PlotGroup={'off'};
 else
-    h=scatterhist(x,y,varargin{:,:});
-    
+    % Parse options before creating the plot so scatterhist is called once.
     [varargin{:}] = convertStringsToChars(varargin{:});
     UserOptions=varargin(1:2:length(varargin));
     checkGroup = strcmp(UserOptions,'Group');
     if sum(checkGroup)
-        group = varargin(2*find(checkGroup));
-        if iscell(group), group=group{:}; end
+        % Extract the value without unwrapping cell-array grouping labels.
+        group = varargin{2*find(checkGroup)};
         ngroups = numel(unique(group));
     else
         group=[];
@@ -138,44 +170,53 @@ else
         end
     end
 end
-if iscell(group)
-    group=group{:};
-end
 
 hold on;
 clr = get(h(1),'colororder');
 
+groupForScatter = group;
+groupForBoxplot = group;
 if strcmp(PlotGroup{:},'off')
-    group=[];
+    groupForBoxplot=[];
 end
 
-boxplot(h(2),x,group,'orientation','horizontal',...
+if isempty(groupForBoxplot)
+    boxplotGroupNames = {'Data'};
+else
+    [~,boxplotGroupNames] = grp2idx(groupForBoxplot);
+    boxplotGroupNames = local_normalize_group_names(boxplotGroupNames);
+end
+
+boxplot(h(2),x,groupForBoxplot,'orientation','horizontal',...
     'label','','color',clr);
-boxplot(h(3),y,group,'orientation','horizontal',...
+local_set_boxplot_display_names(h(2),boxplotGroupNames,'Univariate outliers');
+boxplot(h(3),y,groupForBoxplot,'orientation','horizontal',...
     'label', '','color',clr);
+local_set_boxplot_display_names(h(3),boxplotGroupNames,'Univariate outliers');
 set(h(2:3),'XTickLabel','','YtickLabel','');
 
 view(h(3),[270,90]);  % Rotate the Y plot
 axis(h(1),'auto');    % Sync axes
 hold off;
 
-addOutlierLegendEntry(h);        % appends the red-cross entry to it
+addOutlierLegendEntry(h,'Univariate outliers','Data',x,y,groupForScatter);
 
 
 end
 
-function hProxy = addOutlierLegendEntry(h, entryName, dataName)
-%addOutlierLegendEntry  Adds a "univariate outliers" entry to the legend
-% of a figure created by scatterboxplot / scatterhist.
+function lgd = addOutlierLegendEntry(h, entryName, dataName, x, y, group)
+%addOutlierLegendEntry  Adds a clickable legend to scatterboxplot.
 %
 %   h         : 3-element vector of axes handles returned by scatterboxplot
 %               h(1) scatter axes, h(2)-h(3) marginal (boxplot) axes.
 %   entryName : (optional) label for the outlier entry.
-%   dataName  : (optional) label for the data points when a single group
-%               is present (default 'Data').
+%   dataName  : (optional) label for ungrouped data (default 'Data').
 
 if nargin < 2 || isempty(entryName), entryName = 'Univariate outliers'; end
 if nargin < 3 || isempty(dataName),  dataName  = 'Data';                end
+if nargin < 4, x=[]; end
+if nargin < 5, y=[]; end
+if nargin < 6, group=[]; end
 
 axS  = h(1);
 hFig = ancestor(axS,'figure');
@@ -193,11 +234,25 @@ end
 % --- 2) Existing legend (grouped case): enable AutoUpdate BEFORE proxy ---
 lgd = findobj(hFig,'Type','Legend');
 if ~isempty(lgd)
+    lgd = lgd(1);
     set(lgd,'AutoUpdate','on');
+end
+
+% Preserve the existing legend layout before replacing it with a clickable one.
+oldLegend = struct;
+if ~isempty(lgd)
+    oldLegend.Location = lgd.Location;
+    oldLegend.Orientation = lgd.Orientation;
+    oldLegend.FontSize = lgd.FontSize;
+    oldLegend.FontName = lgd.FontName;
+    oldLegend.Box = lgd.Box;
+    oldLegend.Units = lgd.Units;
+    oldLegend.Position = lgd.Position;
 end
 
 % Grab the data series NOW, before the proxy pollutes findobj -------------
 hPts = [findobj(axS,'Type','Line'); findobj(axS,'Type','Scatter')];
+hPts = local_label_scatter_groups(hPts,x,y,group,dataName);
 
 % --- 3) Invisible NaN proxy in the scatter axes --------------------------
 washold = ishold(axS);
@@ -207,11 +262,10 @@ hProxy = plot(axS, NaN, NaN, 'LineStyle','none', ...
     'DisplayName', entryName, 'Tag','OutlierLegendProxy');
 if ~washold, hold(axS,'off'); end
 
-% --- 4) Single-group case: build the legend and place it in the corner ---
+% --- 4) Single-series case: build the legend and place it in the corner --
 if isempty(lgd)
-    % include the data points as first entry
+    % Include the data points as first entry.
     if ~isempty(hPts)
-        set(hPts(1),'DisplayName',dataName);
         lgd = legend(axS, [hPts(1); hProxy]);
     else
         lgd = legend(axS, hProxy);
@@ -229,9 +283,166 @@ if isempty(lgd)
 
     drawnow;                                      % legend size is now final
     lp = lgd.Position;
+    lgd.Location = 'none';
     lgd.Position = [corner(1) + (corner(3)-lp(3))/2, ...
         corner(2) + (corner(4)-lp(4))/2, lp(3), lp(4)];
+
+    oldLegend.Location = lgd.Location;
+    oldLegend.Orientation = lgd.Orientation;
+    oldLegend.FontSize = lgd.FontSize;
+    oldLegend.FontName = lgd.FontName;
+    oldLegend.Box = lgd.Box;
+    oldLegend.Units = lgd.Units;
+    oldLegend.Position = lgd.Position;
+end
+
+% Build the clickable legend from the data groups and the outlier proxy.
+legendHandles = [hPts(:); hProxy];
+lgd = clickableMultiLegend(legendHandles);
+lgd.Location = oldLegend.Location;
+lgd.Orientation = oldLegend.Orientation;
+lgd.FontSize = oldLegend.FontSize;
+lgd.FontName = oldLegend.FontName;
+lgd.Box = oldLegend.Box;
+lgd.Units = oldLegend.Units;
+if strcmpi(oldLegend.Location,'none')
+    lgd.Position = oldLegend.Position;
+end
+lgd.AutoUpdate = 'off';
+end
+
+function hOrdered = local_label_scatter_groups(hPts,x,y,group,dataName)
+%Assign group names to scatter objects and order their legend peers.
+
+if isempty(group)
+    hOrdered = hPts([]);
+    if ~isempty(hPts)
+        hOrdered = hPts(1);
+        if isprop(hOrdered,'DisplayName')
+            hOrdered.DisplayName = dataName;
+        end
+    end
+    return
+end
+
+[groupIndex,groupNames] = grp2idx(group);
+groupNames = local_normalize_group_names(groupNames);
+hOrdered = hPts([]);
+used = false(size(hPts));
+
+for iGroup = 1:numel(groupNames)
+    inGroup = groupIndex == iGroup;
+    match = [];
+
+    % Match each plotted series to its source observations when possible.
+    for iHandle = 1:numel(hPts)
+        if used(iHandle) || ~isprop(hPts(iHandle),'XData') || ...
+                ~isprop(hPts(iHandle),'YData')
+            continue
+        end
+        xData = get(hPts(iHandle),'XData');
+        yData = get(hPts(iHandle),'YData');
+        xTarget = x(inGroup);
+        yTarget = y(inGroup);
+        if numel(xData)==sum(inGroup) && numel(yData)==sum(inGroup) && ...
+                isequaln(xData(:),xTarget(:)) && isequaln(yData(:),yTarget(:))
+            match = iHandle;
+            break
+        end
+    end
+
+    % Fall back to the existing DisplayName if the plotting function has
+    % reordered or transformed the series coordinates.
+    if isempty(match)
+        for iHandle = 1:numel(hPts)
+            if used(iHandle) || ~isprop(hPts(iHandle),'DisplayName')
+                continue
+            end
+            currentName = get(hPts(iHandle),'DisplayName');
+            if isstring(currentName), currentName = char(currentName); end
+            if ischar(currentName) && strcmp(currentName,groupNames{iGroup})
+                match = iHandle;
+                break
+            end
+        end
+    end
+
+    % Last-resort fallback: preserve the plotted series order.
+    if isempty(match)
+        available = find(~used,1,'first');
+        if isempty(available), continue; end
+        match = available;
+    end
+
+    used(match) = true;
+    if ~isprop(hPts(match),'DisplayName')
+        continue
+    end
+    hPts(match).DisplayName = groupNames{iGroup};
+    hOrdered(end+1,1) = hPts(match); %#ok<AGROW>
+end
+end
+
+function local_set_boxplot_display_names(ax,groupNames,outlierName)
+%Assign DisplayName values to each group's boxplot components.
+
+boxplotTags = {'Box','Median','Upper Whisker','Lower Whisker', ...
+    'Upper Adjacent Value','Lower Adjacent Value','Whisker', ...
+    'MedianOuter','MedianInner','NotchLo','NotchHi'};
+objects = findall(ax);
+
+for iObject = 1:numel(objects)
+    obj = objects(iObject);
+    if ~isprop(obj,'Tag') || ~isprop(obj,'DisplayName')
+        continue
+    end
+    objectTag = get(obj,'Tag');
+
+    if strcmp(objectTag,'Outliers')
+        obj.DisplayName = outlierName;
+    elseif any(strcmp(objectTag,boxplotTags))
+        if numel(groupNames)==1 && strcmp(groupNames{1},'Data')
+            obj.DisplayName = 'Data';
+            continue
+        end
+
+        % scatterboxplot draws horizontal boxplots, so groups are positioned
+        % along the vertical data coordinate.
+        if ~isprop(obj,'YData')
+            continue
+        end
+        groupPosition = get(obj,'YData');
+        groupPosition = groupPosition(isfinite(groupPosition));
+        if isempty(groupPosition)
+            continue
+        end
+        groupNumber = round(median(groupPosition));
+        if groupNumber>=1 && groupNumber<=numel(groupNames)
+            obj.DisplayName = groupNames{groupNumber};
+        end
+    end
+end
+end
+
+function groupNames = local_normalize_group_names(groupNames)
+%Normalize group labels to a column cell array of character vectors.
+
+if ischar(groupNames)
+    groupNames = cellstr(groupNames);
+elseif isstring(groupNames)
+    groupNames = cellstr(groupNames(:));
+elseif ~iscell(groupNames)
+    groupNames = cellstr(string(groupNames(:)));
+end
+groupNames = groupNames(:);
+for iGroup = 1:numel(groupNames)
+    if isstring(groupNames{iGroup})
+        groupNames{iGroup} = char(groupNames{iGroup});
+    elseif ~ischar(groupNames{iGroup})
+        groupNames{iGroup} = char(string(groupNames{iGroup}));
+    end
 end
 end
 
 %FScategory:VIS-Mult
+
