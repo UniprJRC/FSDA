@@ -432,7 +432,9 @@ function [out, varargout] = LTSts(y,varargin)
 %               'components' shows the observed and fitted series, estimated
 %               components and raw residuals. The value 'all' selects the
 %               standard plot, available level-shift diagnostics and the
-%               components plot.
+%               components plot. The value 'componentsExtended' selects the
+%               same components plot plus a second figure with detrended,
+%               deseasonalized and seasonal-profile views.
 %               For a structure, set any combination of the following
 %               logical scalar fields (numeric 0/1 is also accepted).
 %               Fields not supplied default to false:
@@ -448,7 +450,13 @@ function [out, varargout] = LTSts(y,varargin)
 %                   series, estimated trend and seasonal components, AR and
 %                   explanatory contributions when present, level-shift
 %                   contribution when present, and raw residuals.
-%               Example - 'plots',struct('standard',true,'components',true)
+%                 plots.componentsExtended = If true, show the components
+%                   plot and an additional figure with the detrended series,
+%                   deseasonalized series and seasonal profiles by phase
+%                   over years when seasonality is present. For s<12, the
+%                   profile uses one clickable line per phase; for s>=12,
+%                   it uses a heatmap.
+%               Example - 'plots','componentsExtended'
 %               Data Types - double, logical, char, or struct
 %
 %       Remark: The user should only give the input arguments that have to
@@ -1666,6 +1674,7 @@ end
 plotStandard=false;
 plotLevelShiftDiagnostics=false;
 plotComponents=false;
+plotComponentsExtended=false;
 if coder.target('MATLAB')
     plotRequest=options.plots;
     if islogical(plotRequest) && isscalar(plotRequest)
@@ -1681,19 +1690,23 @@ if coder.target('MATLAB')
         switch lower(strtrim(plotRequest))
             case 'components'
                 plotComponents=true;
+            case 'componentsextended'
+                plotComponents=true;
+                plotComponentsExtended=true;
             case 'all'
                 plotStandard=true;
                 plotLevelShiftDiagnostics=true;
                 plotComponents=true;
             otherwise
                 error('FSDA:LTSts:WrongInput', ...
-                    ['plots must be 0, 1, 2, ''components'', ''all'', ' ...
-                    'or a structure of plot switches.'])
+                    ['plots must be 0, 1, 2, ''components'', ' ...
+                    '''componentsExtended'', ''all'', or a structure ' ...
+                    'of plot switches.'])
         end
     elseif isstruct(plotRequest) && isscalar(plotRequest)
         plotFields=fieldnames(plotRequest);
         allowedPlotFields={'standard','levelShiftDiagnostics', ...
-            'components'};
+            'components','componentsExtended'};
         badPlotFields=setdiff(plotFields,allowedPlotFields);
         if ~isempty(badPlotFields)
             error('FSDA:LTSts:WrongInput', ...
@@ -1720,10 +1733,15 @@ if coder.target('MATLAB')
         if isfield(plotRequest,'components')
             plotComponents=plotRequest.components;
         end
+        if isfield(plotRequest,'componentsExtended')
+            plotComponentsExtended=plotRequest.componentsExtended;
+            plotComponents=plotComponents || plotComponentsExtended;
+        end
     else
         error('FSDA:LTSts:WrongInput', ...
-            ['plots must be 0, 1, 2, ''components'', ''all'', ' ...
-            'or a structure of plot switches.'])
+            ['plots must be 0, 1, 2, ''components'', ' ...
+            '''componentsExtended'', ''all'', or a structure ' ...
+            'of plot switches.'])
     end
 end
 
@@ -4484,6 +4502,239 @@ if coder.target('MATLAB')
             seasonalYLim=get(seasonalLegendAxes,'YLim');
             set(seasonalLegendAxes,'YLim',seasonalYLim, ...
                 'YLimMode','manual');
+        end
+
+        if plotComponentsExtended
+            % Remove one fitted component at a time from the observations.
+            detrendedSeries=yin(:)-comp.trend(:);
+            deseasonalizedSeries=yin(:)-comp.seasonal(:);
+            hasSeasonalProfile=seasonal>0;
+            if hasSeasonalProfile
+                % For monthly and quarterly timetables, use calendar phases.
+                % For other datetime timetables, retain model phases but
+                % label the profiles by their calendar years.
+                hasCalendarTime=isTT && isdatetime(rowTimes);
+                hasCalendarPhases=(s==12 || s==4) && hasCalendarTime;
+                if hasCalendarPhases
+                    if s==12
+                        profilePhase=month(rowTimes(:));
+                    else
+                        profilePhase=ceil(month(rowTimes(:))/3);
+                    end
+                    profileYear=year(rowTimes(:));
+                    profileYears=unique(profileYear);
+                    [~,profileYearGroup]=ismember(profileYear,profileYears);
+                    profileXLabel='Calendar year';
+                elseif hasCalendarTime && s==52
+                    profilePhase=mod((0:T-1)',s)+1;
+                    profileYearGroup=floor((0:T-1)'/s)+1;
+                    nProfileYears=max(profileYearGroup);
+                    profileYears=nan(nProfileYears,1);
+                    for iyear=1:nProfileYears
+                        cycleRows=find(profileYearGroup==iyear);
+                        middleCycleRow=cycleRows(ceil(numel(cycleRows)/2));
+                        profileYears(iyear)=year( ...
+                            rowTimes(middleCycleRow));
+                    end
+                    profileXLabel='Calendar year';
+                else
+                    profilePhase=mod((0:T-1)',s)+1;
+                    if hasCalendarTime
+                        profileYear=year(rowTimes(:));
+                        profileYears=unique(profileYear);
+                        [~,profileYearGroup]=ismember( ...
+                            profileYear,profileYears);
+                        profileXLabel='Calendar year';
+                    else
+                        profileYear=floor((0:T-1)'/s)+1;
+                        profileYears=(1:max(profileYear))';
+                        profileYearGroup=profileYear;
+                        if ismember(s,[4 12 52])
+                            profileXLabel='Year';
+                        else
+                            profileXLabel='Cycle';
+                        end
+                    end
+                end
+
+                seasonalEffectsByYear=nan(numel(profileYears),s);
+                for iseason=1:s
+                    for iyear=1:numel(profileYears)
+                        profileRows=profilePhase==iseason & ...
+                            profileYearGroup==iyear & ...
+                            isfinite(comp.seasonal(:));
+                        if any(profileRows)
+                            seasonalEffectsByYear(iyear,iseason)= ...
+                                mean(comp.seasonal(profileRows));
+                        end
+                    end
+                end
+            end
+
+            if hasSeasonalProfile
+                nExtendedPanels=3;
+            else
+                nExtendedPanels=2;
+            end
+            figure('Name','LTSts extended components', ...
+                'NumberTitle','off');
+
+            axDetrended=subplot(nExtendedPanels,1,1);
+            plot(axDetrended,componentTime,detrendedSeries, ...
+                'Color',[0 0.4470 0.7410],'LineWidth',1.1);
+            xlim(axDetrended,componentTimeLimits);
+            if isTT
+                xticks(axDetrended,componentTime(timeTickIndex));
+            end
+            ylabel(axDetrended,'Detrended');
+            if isTT
+                xlabel(axDetrended,'Time');
+            else
+                xlabel(axDetrended,'Time index');
+            end
+            title(axDetrended,'Observed minus estimated trend', ...
+                'Interpreter','none');
+            grid(axDetrended,'on')
+            box(axDetrended,'on')
+
+            axDeseasonalized=subplot(nExtendedPanels,1,2);
+            plot(axDeseasonalized,componentTime,deseasonalizedSeries, ...
+                'Color',[0 0.4470 0.7410],'LineWidth',1.1);
+            xlim(axDeseasonalized,componentTimeLimits);
+            if isTT
+                xticks(axDeseasonalized,componentTime(timeTickIndex));
+            end
+            ylabel(axDeseasonalized,'Deseasonalized');
+            if isTT
+                xlabel(axDeseasonalized,'Time');
+            else
+                xlabel(axDeseasonalized,'Time index');
+            end
+            title(axDeseasonalized, ...
+                'Observed minus estimated seasonal component', ...
+                'Interpreter','none');
+            grid(axDeseasonalized,'on')
+            box(axDeseasonalized,'on')
+
+            if hasSeasonalProfile
+                axProfile=subplot(nExtendedPanels,1,3);
+                hold(axProfile,'on')
+                if s==12
+                    seasonalProfileLabels=arrayfun( ...
+                        @(im)sprintf('M%d',im),1:s, ...
+                        'UniformOutput',false);
+                elseif s==4
+                    seasonalProfileLabels=arrayfun( ...
+                        @(iq)sprintf('Q%d',iq),1:s, ...
+                        'UniformOutput',false);
+                elseif s==52
+                    seasonalProfileLabels=arrayfun( ...
+                        @(iw)sprintf('W%d',iw),1:s, ...
+                        'UniformOutput',false);
+                else
+                    seasonalProfileLabels=arrayfun( ...
+                        @(ip)sprintf('S%d',ip),1:s, ...
+                        'UniformOutput',false);
+                end
+
+                if s<12
+                    plot(axProfile, ...
+                        [profileYears(1) profileYears(end)], ...
+                        [0 0],'k-','LineWidth',0.8);
+                    profileHue=mod(2/3+(0:s-1)'/s,1);
+                    profileColors=hsv2rgb([profileHue ...
+                        0.72*ones(s,1) 0.86*ones(s,1)]);
+                    profileLegendHandles=gobjects(0,1);
+                    profileLegendLabels={};
+                    for iseason=1:s
+                        phaseEffect=seasonalEffectsByYear(:,iseason);
+                        finiteEffect=isfinite(phaseEffect);
+                        if ~any(finiteEffect)
+                            continue
+                        end
+                        if numel(profileYears)==1
+                            markerStyle='o';
+                        else
+                            markerStyle='none';
+                        end
+                        hProfile=plot(axProfile, ...
+                            profileYears(finiteEffect), ...
+                            phaseEffect(finiteEffect),'-', ...
+                            'Color',profileColors(iseason,:), ...
+                            'LineWidth',1.1,'Marker',markerStyle, ...
+                            'DisplayName',seasonalProfileLabels{iseason});
+                        profileLegendHandles(end+1,1)=hProfile;
+                        profileLegendLabels{end+1,1}= ...
+                            seasonalProfileLabels{iseason};
+                    end
+                    if numel(profileLegendHandles)>0
+                        xlabel(axProfile,profileXLabel);
+                        ylabel(axProfile,'Seasonal effect');
+                        title(axProfile,'Seasonal profiles by phase', ...
+                            'Interpreter','none');
+                        grid(axProfile,'on')
+                        box(axProfile,'on')
+                        profileLegendColumns= ...
+                            numel(profileLegendLabels);
+                        clickableMultiLegend(axProfile, ...
+                            profileLegendHandles,profileLegendLabels, ...
+                            'Location','southoutside', ...
+                            'Orientation','horizontal', ...
+                            'NumColumns',profileLegendColumns, ...
+                            'Interpreter','none');
+                        profileYLim=get(axProfile,'YLim');
+                        set(axProfile,'YLim',profileYLim, ...
+                            'YLimMode','manual');
+                    end
+                else
+                    nProfileYears=numel(profileYears);
+                    imagesc(axProfile,1:s,1:nProfileYears, ...
+                        seasonalEffectsByYear);
+                    set(axProfile,'YDir','normal');
+                    xlim(axProfile,[0.5 s+0.5]);
+                    profileTicks=unique(round(linspace(1, ...
+                        nProfileYears,min(nProfileYears,7))));
+                    set(axProfile,'YTick',profileTicks, ...
+                        'YTickLabel',arrayfun(@(iy) ...
+                        sprintf('%g',profileYears(iy)),profileTicks, ...
+                        'UniformOutput',false));
+                    profilePhaseTicks=unique(round(linspace(1,s, ...
+                        min(s,12))));
+                    set(axProfile,'XTick',profilePhaseTicks, ...
+                        'XTickLabel',seasonalProfileLabels( ...
+                        profilePhaseTicks));
+                    profileValues=seasonalEffectsByYear( ...
+                        isfinite(seasonalEffectsByYear));
+                    if isempty(profileValues)
+                        profileColorLimit=1;
+                    else
+                        profileColorLimit=max(abs(profileValues));
+                        if profileColorLimit==0
+                            profileColorLimit=1;
+                        end
+                    end
+                    profileMapSize=128;
+                    profileMapX=linspace(0,1,profileMapSize)';
+                    profileBlue=[0.20 0.35 0.80];
+                    profileWhite=[1 1 1];
+                    profileRed=[0.80 0.15 0.10];
+                    profileColorMap=[ ...
+                        interp1([0 1],[profileBlue;profileWhite], ...
+                        profileMapX); ...
+                        interp1([0 1],[profileWhite;profileRed], ...
+                        profileMapX)];
+                    colormap(axProfile,profileColorMap);
+                    set(axProfile,'CLim', ...
+                        [-profileColorLimit profileColorLimit]);
+                    colorbar(axProfile);
+                    xlabel(axProfile,'Seasonal phase');
+                    ylabel(axProfile,profileXLabel);
+                    title(axProfile,'Seasonal profiles by phase', ...
+                        'Interpreter','none');
+                    grid(axProfile,'on')
+                    box(axProfile,'on')
+                end
+            end
         end
     end
 end
