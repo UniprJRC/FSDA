@@ -6,6 +6,10 @@ function [varargout] = clickableMultiLegend(varargin)
 % It is typically applied to gplotmatrix figures. By clicking on a text
 % label in the legend, the graphics (line or patch) objects associated to
 % that label in all subplots are turned on and off (hide/show).
+% Double-clicking a legend entry isolates its graphics objects and hides
+% the objects associated with the other legend entries. Double-clicking
+% the isolated entry again restores the visibility state from before the
+% isolation.
 %
 % The extension to multiple plots is realized by looking for graphics
 % objects with the same DisplayName property of the one associated to the
@@ -283,16 +287,51 @@ else % ClickableMultiLegend used without arguments
 
 end
 
-% apply the callback for making the legend clickable
-set(lgd, 'ItemHitFcn', @(src, event)togglevisibility(event.Peer));
+% Apply the callback for making the legend clickable. A normal click
+% toggles the selected group; a double-click isolates that group.
+set(lgd, 'ItemHitFcn', @(src, event)togglevisibility( ...
+    event.Peer,event.SelectionType,src));
 varargout={lgd};
 
 drawnow;
 
 axis manual;
 
-    function togglevisibility(plotHandle)
+    function togglevisibility(plotHandle,selectionType,legendHandle)
 
+        if strcmpi(selectionType,'open')
+            % MATLAB can invoke ItemHitFcn once for the first click and
+            % again for the double-click. Undo that first toggle before
+            % capturing the state that isolation must later restore.
+            pendingKey = 'clickableMultiLegendPendingClick';
+            if isappdata(groot,pendingKey)
+                pending = getappdata(groot,pendingKey);
+                isPendingForLegend = isstruct(pending) && ...
+                    isfield(pending,'Name') && isfield(pending,'Time') && ...
+                    isfield(pending,'LegendHandle') && ...
+                    ishghandle(pending.LegendHandle) && ...
+                    isequal(pending.LegendHandle,legendHandle);
+                if isPendingForLegend && ...
+                        strcmp(pending.Name,plotHandle.DisplayName) && ...
+                        toc(pending.Time) <= 1.0
+                    restoreGroup(pending);
+                end
+                rmappdata(groot,pendingKey);
+            end
+            isolatevisibility(plotHandle,legendHandle);
+            return
+        end
+
+        % Save this group's state in case this is the first click of a
+        % double-click. Ordinary single-click behavior remains unchanged.
+        pending = captureGroup(plotHandle.DisplayName);
+        toggleSingleVisibility(plotHandle);
+        pending.Time = tic;
+        pending.LegendHandle = legendHandle;
+        setappdata(groot,'clickableMultiLegendPendingClick',pending);
+    end
+
+    function toggleSingleVisibility(plotHandle)
         % whichFigs contains the handle(s) of the target figures. When it
         % is set to groot, clickableMultiLegend switches on/off all figures
         % containing objects with the same DisplayName. If it is set to,
@@ -339,47 +378,283 @@ axis manual;
 
     end
 
+    function isolatevisibility(plotHandle,legendHandle)
+        % Keep the pre-isolation visibility so that a second double-click
+        % on the isolated entry restores the complete previous state.
+        stateKey = 'clickableMultiLegendIsolationState';
+        selectedName = plotHandle.DisplayName;
+
+        hasState = isappdata(groot,stateKey);
+        if hasState
+            state = getappdata(groot,stateKey);
+            stateIsCurrent = isstruct(state) && isfield(state,'LegendHandle') && ...
+                ishghandle(state.LegendHandle) && isfield(state,'SelectedName') && ...
+                isfield(state,'Groups');
+            if ~stateIsCurrent
+                % Older versions stored the isolation snapshot on groot
+                % without associating it with a live legend. Such a
+                % snapshot can survive close all and intercept the first
+                % double-click in a newly created figure.
+                if isstruct(state) && isfield(state,'Groups')
+                    restoreVisibility(state);
+                end
+                rmappdata(groot,stateKey);
+                hasState = false;
+            else
+                sameLegend = isequal(state.LegendHandle,legendHandle);
+                peerWasCaptured = isPeerInSnapshot( ...
+                    state,selectedName,plotHandle);
+                if strcmp(state.SelectedName,selectedName) && peerWasCaptured
+                    restoreVisibility(state);
+                    rmappdata(groot,stateKey);
+                    return
+                elseif ~sameLegend || ...
+                        (strcmp(state.SelectedName,selectedName) && ...
+                        ~peerWasCaptured)
+                    % A different or refreshed legend can contain new
+                    % graphics objects that were absent from the old
+                    % snapshot. Restore the old view and start a fresh
+                    % isolation from the current legend.
+                    restoreVisibility(state);
+                    rmappdata(groot,stateKey);
+                    hasState = false;
+                end
+            end
+        end
+
+        if ~hasState
+            state = captureVisibility(legendHandle,selectedName);
+            setappdata(groot,stateKey,state);
+        end
+
+        % Hide every legend group, then show all objects in the selected
+        % group. Applying the selected group last also handles any objects
+        % that happen to be shared by more than one group.
+        for iGroup = 1:numel(state.Groups)
+            if ~strcmp(state.Groups(iGroup).Name,selectedName)
+                setGroupVisibility(state.Groups(iGroup).Handles,'off');
+            end
+        end
+        selectedHandles = findGroupHandles(selectedName);
+        showGroup(selectedHandles);
+        state.SelectedName = selectedName;
+        setappdata(groot,stateKey,state);
+    end
+
+    function tf = isPeerInSnapshot(state,groupName,plotHandle)
+        tf = false;
+        for iGroup = 1:numel(state.Groups)
+            if strcmp(state.Groups(iGroup).Name,groupName)
+                handles = state.Groups(iGroup).Handles;
+                tf = any(cellfun(@(h)isequal(h,plotHandle),handles));
+                return
+            end
+        end
+    end
+
+    function state = captureVisibility(legendHandle,selectedName)
+        % Capture objects associated with the current legend labels. Both
+        % DisplayName and Tag are used because some histogram graphics are
+        % associated with entries through their Tag.
+        labels = normalizeLegendLabels(legendHandle.String);
+        if ~any(strcmp(labels,selectedName))
+            labels{end+1} = selectedName;
+        end
+
+        state.SelectedName = selectedName;
+        state.LegendHandle = legendHandle;
+        state.Groups = struct('Name',{},'Handles',{},'Visible',{}, ...
+            'FaceColor',{},'EdgeColor',{},'UserData',{});
+        for iLabel = 1:numel(labels)
+            state.Groups(iLabel) = captureGroup(labels{iLabel});
+        end
+    end
+
+    function group = captureGroup(groupName)
+        handles = findGroupHandles(groupName);
+        group = struct('Name',groupName,'Handles',{handles}, ...
+            'Visible',{cell(size(handles))}, ...
+            'FaceColor',{cell(size(handles))}, ...
+            'EdgeColor',{cell(size(handles))}, ...
+            'UserData',{cell(size(handles))});
+        for iHandle = 1:numel(handles)
+            h = handles{iHandle};
+            group.Visible{iHandle} = get(h,'Visible');
+            if isprop(h,'FaceColor')
+                group.FaceColor{iHandle} = get(h,'FaceColor');
+            end
+            if isprop(h,'EdgeColor')
+                group.EdgeColor{iHandle} = get(h,'EdgeColor');
+            end
+            if isprop(h,'UserData')
+                group.UserData{iHandle} = get(h,'UserData');
+            end
+        end
+    end
+
+    function restoreVisibility(state)
+        for iGroup = 1:numel(state.Groups)
+            restoreGroup(state.Groups(iGroup));
+        end
+    end
+
+    function restoreGroup(group)
+        handles = group.Handles;
+        for iHandle = 1:numel(handles)
+            h = handles{iHandle};
+            if ishghandle(h)
+                set(h,'Visible',group.Visible{iHandle});
+                if isprop(h,'FaceColor') && isfield(group,'FaceColor') && ...
+                        ~isempty(group.FaceColor{iHandle})
+                    set(h,'FaceColor',group.FaceColor{iHandle});
+                end
+                if isprop(h,'EdgeColor') && isfield(group,'EdgeColor') && ...
+                        ~isempty(group.EdgeColor{iHandle})
+                    set(h,'EdgeColor',group.EdgeColor{iHandle});
+                end
+                if isprop(h,'UserData') && isfield(group,'UserData')
+                    set(h,'UserData',group.UserData{iHandle});
+                end
+            end
+        end
+    end
+
+    function handles = findGroupHandles(groupName)
+        % Match the same objects as ordinary clicks, and include tagged
+        % histogram objects used by histFS.
+        byName = findall(groot,'DisplayName',groupName);
+        byTag = findall(groot,'Tag',groupName);
+        handles = {};
+        candidates = {byName; byTag};
+        for iSet = 1:numel(candidates)
+            these = candidates{iSet};
+            for iHandle = 1:numel(these)
+                h = these(iHandle);
+                if ishghandle(h) && ~any(cellfun(@(x)isequal(x,h),handles))
+                    handles{end+1} = h; %#ok<AGROW>
+                end
+            end
+        end
+    end
+
+    function setGroupVisibility(handles,visibility)
+        for iHandle = 1:numel(handles)
+            if ishghandle(handles{iHandle})
+                set(handles{iHandle},'Visible',visibility);
+            end
+        end
+    end
+
+    function showGroup(handles)
+        for iHandle = 1:numel(handles)
+            h = handles{iHandle};
+            if ~ishghandle(h)
+                continue
+            end
+            % histFS hides bars by setting their FaceColor to white and
+            % keeping the original color in UserData. Restore that color
+            % when the group is explicitly isolated.
+            if isprop(h,'FaceColor') && isprop(h,'UserData') && ...
+                    isequal(get(h,'FaceColor'),[1 1 1])
+                originalColor = get(h,'UserData');
+                if isnumeric(originalColor) && numel(originalColor)==3
+                    set(h,'FaceColor',originalColor,'EdgeColor','k');
+                elseif iscell(originalColor) && ~isempty(originalColor)
+                    originalColor = originalColor{1};
+                    if isnumeric(originalColor) && numel(originalColor)==3
+                        set(h,'FaceColor',originalColor,'EdgeColor','k');
+                    end
+                end
+            end
+            set(h,'Visible','on');
+        end
+    end
+
+    function labels = normalizeLegendLabels(labels)
+        if ischar(labels)
+            labels = cellstr(labels);
+        elseif isstring(labels)
+            labels = cellstr(labels(:));
+        elseif ~iscell(labels)
+            labels = cellstr(string(labels));
+        end
+        labels = labels(:)';
+        for iLabel = 1:numel(labels)
+            if isstring(labels{iLabel})
+                labels{iLabel} = char(labels{iLabel});
+            end
+        end
+    end
+
     function out = fixDisplayName(hfig)
 
-        if ~isempty(findobj(hfig, 'Tag', 'PlotMatrixBigAx')) && ~isempty(findobj(hfig, 'Type', 'Legend'))
+        hasPlotMatrixTag = ~isempty(findobj(hfig,'Tag','PlotMatrixBigAx'));
+        hLegend = findobj(hfig,'Type','Legend');
+        if ~hasPlotMatrixTag || isempty(hLegend)
+            out = [];
+            return
+        end
 
-            % Get the handle to the legend and the legend entries
-            hLegend        = findobj(hfig, 'Type', 'Legend');
-            %legendEntries  = fliplr(hLegend.String);
-            legendEntries  = hLegend.String;
-            nlegendEntries = numel(legendEntries);
+        % Get the legend labels. Depending on the MATLAB release, String
+        % can be a character array, cell array, or string array.
+        if numel(hLegend)>1
+            hLegend = hLegend(1);
+        end
+        legendEntries = hLegend.String;
+        if ischar(legendEntries)
+            legendEntries = cellstr(legendEntries);
+        elseif isstring(legendEntries)
+            legendEntries = cellstr(legendEntries(:));
+        end
+        nlegendEntries = numel(legendEntries);
 
-            % Get the handles of the panels
-            axesObjects = findobj(hfig, 'Type', 'axes');
+        axesObjects = findobj(hfig,'Type','axes');
+        out = [];
+        indice = zeros(nlegendEntries,1);
+        mappingInitialized = false;
 
-            % Go over the axes
-            for i = 1:numel(axesObjects)
-                % Not all the axes refer to a panel
-                if isa(axesObjects(i).Children, 'matlab.graphics.chart.primitive.Line')
-                    % disp(['Panel ', num2str(i), ' contains a line plot'])
-                    % Assign the same DisplayName property to each group in each panel
-                    if i==1, indice = zeros(nlegendEntries,1); end
-                    for g = 1:nlegendEntries
-                        if i==1
-                            [~, indice(g)] = ismember({axesObjects(i).Children(g).DisplayName}, legendEntries);
-                        end
-                        axesObjects(i).Children(g).DisplayName = legendEntries{indice(g)};
-                    end
-                else
-                    % disp(['Panel ', num2str(i), ' does not contain a line plot'])
+        % Visit each plot-matrix panel. Axes.Children can include graphics
+        % placeholders in recent MATLAB releases, so select actual Line
+        % objects before reading or assigning DisplayName.
+        for i = 1:numel(axesObjects)
+            children = axesObjects(i).Children;
+            lineChildren = cell(0,1);
+            for iChild = 1:numel(children)
+                child = children(iChild);
+                if isa(child,'matlab.graphics.chart.primitive.Line')
+                    lineChildren{end+1,1} = child; %#ok<AGROW>
                 end
             end
 
-            % Get the input for the subsequent legend/clickableMultiLegend
-            out  = findobj(axesObjects(1), 'type', 'line');
+            if numel(lineChildren)<nlegendEntries
+                continue
+            end
 
-        else
+            % Match the first panel's existing group names to the legend.
+            % If a line has no matching name, use its position in the panel.
+            if ~mappingInitialized
+                for g = 1:nlegendEntries
+                    currentName = lineChildren{g}.DisplayName;
+                    if isstring(currentName)
+                        currentName = char(currentName);
+                    end
+                    [~,indice(g)] = ismember({currentName},legendEntries);
+                    if indice(g)==0
+                        indice(g)=g;
+                    end
+                end
+                mappingInitialized = true;
+                out = [lineChildren{1:nlegendEntries}];
+            end
 
-            out = [];
-
+            % Assign the same DisplayName to each group in every panel.
+            for g = 1:nlegendEntries
+                lineChildren{g}.DisplayName = legendEntries{indice(g)};
+            end
         end
 
     end
 end
 
 %FScategory:UTIGEN
+
