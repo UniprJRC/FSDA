@@ -671,7 +671,10 @@ function [out, varargout] = LTSts(y,varargin)
 %                        T-by-nX explanatory matrix contain one contribution
 %                        per lag and per column of model.X, respectively;
 %                        their names are in autoregressiveNames and
-%                        explanatoryNames. Trend, seasonal and levelshift
+%                        explanatoryNames. Exact 0-to-1 step columns of
+%                        model.X are named LS1, LS2, and so on, in column
+%                        order; other explanatory columns are named X1, X2,
+%                        and so on. Trend, seasonal and levelshift
 %                        are T-by-1 vectors and are zero when absent.
 %                        fitted equals out.yhat. residual is the raw
 %                        difference out.y-out.yhat (NaN for missing y).
@@ -1993,6 +1996,22 @@ end
 
 X = model.X;
 XUser = X;
+
+% Identify exact 0-to-1 level-shift regressors in the user-supplied X.
+% Constant columns and regressors with missing or nonbinary values are not
+% classified as level shifts.
+nUserX=size(XUser,2);
+levelShiftXIndex=zeros(1,nUserX);
+nextLevelShiftX=0;
+for j=1:nUserX
+    xj=XUser(:,j);
+    if (isnumeric(xj) || islogical(xj)) && all(isfinite(xj)) && ...
+            all(xj==0 | xj==1) && xj(1)==0 && xj(end)==1 && ...
+            all(diff(xj)>=0)
+        nextLevelShiftX=nextLevelShiftX+1;
+        levelShiftXIndex(j)=nextLevelShiftX;
+    end
+end
 
 % Order of the autoregressive component
 
@@ -3533,6 +3552,11 @@ else
 end
 
 b_X    =    ['b_explX1'; 'b_explX2'; 'b_explX3'; 'b_explX4'; 'b_explX5'; 'b_explX6'; 'b_explX7'; 'b_explX8'; 'b_explX9'; 'b_expX10'; 'b_expX11'; 'b_expX12'; 'b_expX13'; 'b_expX14'; 'b_expX15'; 'b_expX16'; 'b_expX17'; 'b_expX18'];
+for j=1:min(nUserX,size(b_X,1))
+    if levelShiftXIndex(j)>0
+        b_X(j,:)=sprintf('%-8s',sprintf('LS%d',levelShiftXIndex(j)));
+    end
+end
 b_varampl = ['b_varaml'; 'b_varam2'; 'b_varam3'];
 b_lshift  = ['b_lshift' ; 't_lshift'];
 
@@ -3786,7 +3810,11 @@ if coder.target('MATLAB')
     end
     explanatoryNames=cell(1,nX);
     for j=1:nX
-        explanatoryNames{j}=sprintf('X%d',j);
+        if levelShiftXIndex(j)>0
+            explanatoryNames{j}=sprintf('LS%d',levelShiftXIndex(j));
+        else
+            explanatoryNames{j}=sprintf('X%d',j);
+        end
     end
 else
     autoregressiveNames=[];
@@ -4362,6 +4390,14 @@ if coder.target('MATLAB')
                     firstPanelLegendHandles(end+1,1)=hOutliers;
                     firstPanelLegendLabels{end+1,1}='Outliers';
                 end
+            elseif strcmp(componentPanelTitles{ipanel}, ...
+                    'Explanatory-variable contributions')
+                xEffectHandles=gobjects(size(Ypanel,2),1);
+                for icol=1:size(Ypanel,2)
+                    xEffectHandles(icol)=plot(ax,componentTime, ...
+                        Ypanel(:,icol),'LineWidth',1.1, ...
+                        'DisplayName',panelNames{icol});
+                end
             else
                 for icol=1:size(Ypanel,2)
                     plot(ax,componentTime,Ypanel(:,icol), ...
@@ -4404,11 +4440,17 @@ if coder.target('MATLAB')
                 clickableMultiLegend(ax,firstPanelLegendHandles, ...
                     firstPanelLegendLabels,'Location','northwest', ...
                     'Interpreter','none');
+            elseif strcmp(componentPanelTitles{ipanel}, ...
+                    'Explanatory-variable contributions')
+                clickableMultiLegend(ax,xEffectHandles,panelNames, ...
+                    'Location','northwest','Interpreter','none');
+                % Keep the scale based on all explanatory effects when a
+                % legend click hides one or more of their lines.
+                xEffectYLim=get(ax,'YLim');
+                set(ax,'YLim',xEffectYLim,'YLimMode','manual');
             elseif size(Ypanel,2)>1 || ...
                     strcmp(componentPanelTitles{ipanel}, ...
-                    'Autoregressive contributions') || ...
-                    strcmp(componentPanelTitles{ipanel}, ...
-                    'Explanatory-variable contributions')
+                    'Autoregressive contributions')
                 legend(ax,panelNames,'Location','best','Interpreter','none');
             end
             if fixedSeasonalBars && ipanel==seasonalPanelIndex
