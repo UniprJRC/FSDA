@@ -879,7 +879,6 @@ function [H,AX,BigAx] = spmplot(Y,varargin)
     % In this case datatooltip will display the rowname and not the default
     % string row.
     out.label=cellstr(Model);
-    figure
     plo=struct;
     plo.labeladd='1';
 	plo.clr = 'b';
@@ -1596,6 +1595,21 @@ if isempty(htag)
     figure;
 end
 
+plotFig = gcf;
+% Hide the default axes toolbar on all axes subsequently created in this
+% figure. The final pass below removes any toolbar explicitly created by
+% gplotmatrix or other plotting routines.
+if isprop(plotFig,'DefaultAxesToolbarVisible')
+    set(plotFig,'DefaultAxesToolbarVisible','off');
+end
+
+% The customized datatooltip below uses MATLAB's legacy data cursor mode.
+% Enable legacy exploration modes before gplotmatrix creates customized
+% axes toolbars (required in recent MATLAB releases).
+if datatooltip && exist('enableLegacyExplorationModes','file') ~= 0
+    enableLegacyExplorationModes(gcf);
+end
+
 
 [H,AX,BigAx] = gplotmatrix(Y,[],group,clr(unigroup),charsym,siz,doleg,'hist',nameY,nameY);
 %[H,AX,BigAx] = gplotmatrix(Y,[],group,clr(unigroup),charsym,siz,doleg,'grpbars',nameY);
@@ -1763,7 +1777,9 @@ for i=1:p
             else
             end
 
-            delete(AX(end,i))
+            % Keep this axes alive because gplotmatrix's figure resize callback
+            % retains its handle. Hide it instead of deleting it.
+            set(AX(end,i),'Visible','off','HitTest','off')
 
             % The tag is set for later use in add2spm by clickableMultiLegend
             for gg=1:numel(unigroup)
@@ -1774,7 +1790,8 @@ for i=1:p
     % The empty panel created by gplotmatrix in position (i,i) is
     % deleted
     if ~isempty(AX(i,i).YLabel.String) || ~isempty(AX(i,i).XLabel.String)
-        delete(AX(i,i)); % ABCD
+        % Keep the gplotmatrix axes handle valid for its resize callback.
+        set(AX(i,i),'Visible','off','HitTest','off'); % ABCD
     end
 
     % The final row of AX contains the handle to the panel which
@@ -2377,12 +2394,14 @@ end
 if datatooltip
     try
         % chkgpu=gpuDeviceCount; %#ok<NASGU>
-        hdt = datacursormode;
+        % Bind the data cursor to the figure containing BigAx. The current
+        % figure may differ when the caller has opened a figure beforehand.
+        hdt = datacursormode(fig);
         set(hdt,'Enable','on');
 
         % If options.datatooltip is not a struct then use our default options
         if ~isstruct(options.datatooltip)
-            set(hdt,'DisplayStyle','window','SnapToDataVertex','on');
+            set(hdt,'DisplayStyle','datatip','SnapToDataVertex','on');
         else
             % options.databrush contains a structure where the user can set the
             % properties of the data cursor
@@ -2392,8 +2411,8 @@ if datatooltip
         % information about the selected unit
 
         set(hdt,'UpdateFcn',{@spmplotLbl,out})
-    catch
-        disp('No graphical device, interactive datatooltip not enabled')
+    catch ME
+        disp(['Interactive datatooltip not enabled: ' ME.message])
     end
 
 end
@@ -3186,6 +3205,14 @@ if ~isempty(databrush) || iscell(databrush)
     end
 end
 
+% Remove axes toolbars from every axes created in the spmplot figure. This
+% also covers axes added by gplotmatrix and by optional plotting features.
+axesInSpmplot = findall(fig,'Type','axes');
+for iAxes = 1:numel(axesInSpmplot)
+    if isprop(axesInSpmplot(iAxes),'Toolbar')
+        axesInSpmplot(iAxes).Toolbar = [];
+    end
+end
 
 
 
@@ -3553,4 +3580,5 @@ end
 
 end
 %FScategory:VIS-Mult
+
 
