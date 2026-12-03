@@ -4152,6 +4152,8 @@ if coder.target('MATLAB')
         seasonalLegendAxes=[];
         seasonalLegendHandles=gobjects(0,1);
         seasonalLegendLabels={};
+        firstPanelLegendHandles=gobjects(0,1);
+        firstPanelLegendLabels={};
         componentPanelData=cell(1,1);
         componentPanelData{1}=[yin(:) comp.fitted(:)];
         componentPanelNames=cell(1,1);
@@ -4341,19 +4343,29 @@ if coder.target('MATLAB')
                         set(ax,'CLim',[0.5 s+0.5]);
                     end
                 end
+            elseif ipanel==1
+                hObserved=plot(ax,componentTime,Ypanel(:,1), ...
+                    'Color',[0 0.4470 0.7410],'LineWidth',1.2);
+                hFitted=plot(ax,componentTime,Ypanel(:,2), ...
+                    'Color',[0 0 0],'LineStyle','--','LineWidth',1.4);
+                outlierIndex=out.outliers(:);
+                outlierIndex=outlierIndex(outlierIndex>=1 & ...
+                    outlierIndex<=T);
+                outlierIndex=outlierIndex( ...
+                    isfinite(yin(outlierIndex,1)));
+                firstPanelLegendHandles=[hObserved; hFitted];
+                firstPanelLegendLabels={'Observed';'Fitted'};
+                if ~isempty(outlierIndex)
+                    hOutliers=plot(ax,componentTime(outlierIndex), ...
+                        Ypanel(outlierIndex,1),'x','LineStyle','none', ...
+                        'Color',[1 0 0],'LineWidth',1.5,'MarkerSize',8);
+                    firstPanelLegendHandles(end+1,1)=hOutliers;
+                    firstPanelLegendLabels{end+1,1}='Outliers';
+                end
             else
                 for icol=1:size(Ypanel,2)
-                    if ipanel==1 && icol==1
-                        plot(ax,componentTime,Ypanel(:,icol), ...
-                            'Color',[0 0 0],'LineWidth',1.2);
-                    elseif ipanel==1 && icol==2
-                        plot(ax,componentTime,Ypanel(:,icol), ...
-                            'Color',[0 0.35 0.8],'LineStyle','--', ...
-                            'LineWidth',1.4);
-                    else
-                        plot(ax,componentTime,Ypanel(:,icol), ...
-                            'LineWidth',1.1);
-                    end
+                    plot(ax,componentTime,Ypanel(:,icol), ...
+                        'LineWidth',1.1);
                 end
             end
             if ~(fixedSeasonalBars && ipanel==seasonalPanelIndex)
@@ -4388,7 +4400,11 @@ if coder.target('MATLAB')
             end
             grid(ax,'on')
             box(ax,'on')
-            if size(Ypanel,2)>1 || ipanel==1 || ...
+            if ipanel==1
+                clickableMultiLegend(ax,firstPanelLegendHandles, ...
+                    firstPanelLegendLabels,'Location','northwest', ...
+                    'Interpreter','none');
+            elseif size(Ypanel,2)>1 || ...
                     strcmp(componentPanelTitles{ipanel}, ...
                     'Autoregressive contributions') || ...
                     strcmp(componentPanelTitles{ipanel}, ...
