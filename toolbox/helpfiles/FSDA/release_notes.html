@@ -111,6 +111,57 @@ document.write(divsbefore);</script>
 			</tr>
 		</thead>
 		<tr>
+			<td style="vertical-align: top; width: 61px;">
+			V&gt;8.7.17<br>(2026b)</td>
+			<td style="vertical-align: top; width: 114%;"><br>
+			ROBUST MULTIVARIATE MISSING DATA<br>
+			New diagnostic procedures for MCAR and MAAR complement the existing EM/TEM methods.
+			<table border="0" cellpadding="0" cellspacing="0">
+				<tr><td class="term"><a href="http://rosa.unipr.it/FSDA/mdLittletest.html">mdLittletest</a></td><td class="description">Little's test for MCAR, with table input support.</td></tr>
+				<tr><td class="term"><a href="http://rosa.unipr.it/FSDA/mdJJtest.html">mdJJtest</a></td><td class="description">Jamshidian-Jalal diagnostics for incomplete continuous data.</td></tr>
+				<tr><td class="term"><a href="http://rosa.unipr.it/FSDA/mdBBtest.html">mdBBtest</a></td><td class="description">Bordino-Berrett correlation-compatibility test for MCAR.</td></tr>
+				<tr><td class="term"><a href="http://rosa.unipr.it/FSDA/mdLiYutest.html">mdLiYutest</a></td><td class="description">Nonparametric Li-Yu test with bootstrap calibration.</td></tr>
+				<tr><td class="term"><a href="http://rosa.unipr.it/FSDA/mdMAARtest.html">mdMAARtest</a></td><td class="description">Conditional-mean, mechanism-based and Gaussian-copula diagnostics for MAAR.</td></tr>
+				<tr><td class="term"><a href="http://rosa.unipr.it/FSDA/mdMDPtest.html">mdMDPtest</a></td><td class="description">Substantial extension of the Mahalanobis-distance MCAR test previously listed as mdMCARtest: adds asymptotic reference distributions and optional full-pipeline bootstrap calibration.</td></tr>
+			</table>
+			<br><br>MISSING-DATA PATTERN PLOT<br>
+			<a href="http://rosa.unipr.it/FSDA/mdpattern.html">mdpattern</a> has new plot controls: <code>plots.minn</code> filters out infrequent patterns, <code>plots.showExplanation</code> controls explanatory text, and <code>plots.rowLabels</code> supplies custom labels for pattern rows.<br><br>
+			DIRECTIONAL DATA AND CLUSTERING<br>
+			New robust trimmed clustering routines for directional observations on a unit hypersphere: <a href="http://rosa.unipr.it/FSDA/tclustvmf.html">tclustvmf</a> uses von Mises-Fisher mixtures for unit vectors in any dimension, while <a href="http://rosa.unipr.it/FSDA/tclustkent.html">tclustkent</a> uses Kent distributions for three-dimensional spherical data. The new <a href="http://rosa.unipr.it/FSDA/sphereplot.html">sphereplot</a> and <a href="http://rosa.unipr.it/FSDA/sphereprojplot.html">sphereprojplot</a> functions display directional data and high-dimensional projections. Examples include document embeddings.<br><br>
+			BENFORD ANALYSIS<br>
+			New functions <a href="http://rosa.unipr.it/FSDA/benford.html">benford</a> and <a href="http://rosa.unipr.it/FSDA/benfordplot.html">benfordplot</a> analyze leading digits, second digits, first-two digits and mantissas, returning statistical tests and graphical diagnostics.<br><br>
+			ROBUST CLUSTERING<br>
+			New function <a href="http://rosa.unipr.it/FSDA/tclust_pcc.html">tclust_pcc</a> adds a partial common principal-components constraint, allowing the first k principal directions to be shared across groups. For two-dimensional data, the plots can show ellipses based on the constrained covariance matrices.<br><br>
+			ROBUST TIME SERIES AND FILTERING<br>
+			<a href="http://rosa.unipr.it/FSDA/LTSts.html">LTSts</a> now supports a Hodrick-Prescott (HP) trend as well as polynomial trends, and penalized seasonal components. New low-level function <a href="http://rosa.unipr.it/FSDA/penfilterFS.html">penfilterFS</a> fits generic quadratic penalized trends, including models with regressors. The new <code>caseDeletion</code> option in LTSts computes a case-deletion diagnostic for the final inlier set.<br><br>
+			<a href="http://rosa.unipr.it/FSDA/forecastTS.html">forecastTS</a> now supports terminal holdout validation and curve or observation prediction intervals over fitted and forecast periods. The calculations account for autoregressive and HP-trend uncertainty. Its time-series decomposition plot displays the fitted components and seasonal profiles by phase, using a colormap; evolving profiles can also be viewed as heatmaps. The clickable multilegend controls the displayed series and components.<br><br>
+			LTSts MODEL INTEGRATION<br>
+			Nested, dummy and penalized seasonal specifications are now propagated consistently across <a href="http://rosa.unipr.it/FSDA/LTSts.html">LTSts</a>, <a href="http://rosa.unipr.it/FSDA/LTStsLSmult.html">LTStsLSmult</a>, <a href="http://rosa.unipr.it/FSDA/LTStsVarSel.html">LTStsVarSel</a>, <a href="http://rosa.unipr.it/FSDA/forecastTS.html">forecastTS</a>, <a href="http://rosa.unipr.it/FSDA/simulateTS.html">simulateTS</a> and <a href="http://rosa.unipr.it/FSDA/regressts.html">regressts</a>. This keeps multiple-level-shift detection and variable selection aligned with the same LTSts model specification.<br><br>
+			CLICKABLE MULTILEGEND<br>
+			The expanded <a href="http://rosa.unipr.it/FSDA/clickableMultiLegend.html">clickableMultiLegend</a> is a central interactive-graphics improvement. A single click toggles the visibility of the plotted objects associated with a legend entry across subplots. A double-click isolates that entry; double-clicking it again restores the previous visibility state. In <a href="http://rosa.unipr.it/FSDA/forecastTS.html">forecastTS</a>, clickable legends control observed, fitted, forecast and holdout series, as well as each confidence or prediction band with its bounds and shading. In the decomposition plot, the multilegend controls the color-coded seasonal profiles and other components.<br><br>
+			GRAPHICS AND FINANCIAL DATA<br>
+			The <code>colorBlindSafe</code> option adds color-vision-safe palettes to PCA and related multivariate plots. The new <code>boll</code> option in <a href="http://rosa.unipr.it/FSDA/getYahoo.html">getYahoo</a> adds Bollinger Bands (contribution by 
+			<a href="https://github.com/matteozanettii">Matteo Zanetti</a>).<br><br>
+			PCA OUTLIER DIAGNOSTICS<br>
+			The joint score-distance (SD) and orthogonal-distance (OD) diagnostic in <a href="http://rosa.unipr.it/FSDA/pcaFS.html">pcaFS</a> has been improved: units outside the combined confidence contour are displayed in a table sorted by their combined OD-SD distance.<br><br>
+			PERFORMANCE IMPROVEMENTS<br>
+			Several functions were made faster following MathWorks optimization recommendations, including <code>tclust</code>, <code>FSMenvmmd</code>, <code>Smult</code>, <code>mcd</code>, <code>FSRenvmdr</code> and <code>mahalFS</code>.<br><br>
+			MATLAB EDITOR AUTOCOMPLETION AND FUNCTION SIGNATURES<br>
+			The <code>functionSignatures.json</code> metadata has been expanded in <code>utilities</code> and <code>utilities_stat</code> 
+			to improve MATLAB Editor completion and argument hints (<a href="https://github.com/UniprJRC/FSDA/commit/0224eaf4901708b8bab82f83ff23ada5f39a4c42">co-authored by Giacomo Boschi</a>).<br><br>
+			FSDA-BRIDGE AND STUDENT CONTRIBUTIONS<br>
+			The companion <a href="https://github.com/UniprJRC/FSDA-bridge">FSDA-bridge</a> project provides Python, R and Julia interfaces for calling FSDA routines through the MATLAB Engine API. The student contributors listed in the <a href="https://github.com/UniprJRC/FSDA-bridge/issues/3">project briefing</a>.<br><br>
+			We also acknowledge the supervision of Dave Foti and Bo Li of MathWorks, USA.<br><br>
+			DATASETS<br>
+			New datasets include champagne, fst23ER, batchA4, kilowatt, PolishBankruptcy1Y and newsgroup20.<br></td>
+			<td class="auto-style1" style="vertical-align: top; width: 14%;">
+			<br>
+			For MATLAB R2026b, compatibility of <a href="http://rosa.unipr.it/FSDA/tuna.html">tuna</a> was improved.<br><br>
+			BUG FIXES AND COMPATIBILITY<br>
+			Removed Java/JVM dependencies from the help-generation workflow, including <code>publishFS</code>, <code>publishFSallFiles</code> and <code>makecontentsfileFS</code>, addressing the limitation reported for MATLAB 2026a prereleases. The helper <code>setToolboxStartEnd</code> was also made Java-independent.<br><br>
+			Additional safeguards and numerical checks were added for FSMmmd and singular subsets; MCD singularity tolerances and error messages were improved. Fixed spmplot toolbar behavior and personalized data tips.<br><br>GRAPHICS BUG FIXES<br>Fixed the legend behavior in <a href="http://rosa.unipr.it/FSDA/scatterboxplot.html">scatterboxplot</a>, including toggling the associated groups and outlier markers.</td>
+		</tr>
+		<tr>
 			<td style="vertical-align: top; height: 669px; width: 61px;">
 			V&gt;8.7.10.25<br>(2026a)</td>
 			<td style="vertical-align: top; height: 669px; width: 114%;"><br>ROBUST MULTIVARIATE MISSING DATA <br>A full 
