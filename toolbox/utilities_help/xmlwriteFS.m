@@ -22,10 +22,10 @@ function [docNode,docNodechr]=xmlwriteFS(out, varargin)
 %
 % Output:
 %
-%    docNode:    Document Object Model node, as defined by the World Wide Web
-%               consortium.
-% docNodechr:    Character vector that contains the serialized DOM node as
-%               it appears in an XML file.
+%    docNode:    MATLAB API for XML Processing (MAXP) document object
+%               (matlab.io.xml.dom.Document). This Java-free API requires
+%               MATLAB R2021a or later.
+% docNodechr:    Character vector containing the serialized XML document.
 %
 % Copyright 2008-2025.
 % Written by FSDA team
@@ -61,14 +61,16 @@ end
 %% Beginning of code
 StructArgsNames={'Value' 'Description'};
 
-docNode = com.mathworks.xml.XMLUtils.createDocument('HelpXML');
+% Use MAXP so XML generation does not depend on a Java runtime.
+docNode = matlab.io.xml.dom.Document('HelpXML');
+docRootNode=docNode.getDocumentElement();
 
 % Create file name section
 Preamble=docNode.createElement('Title');
 Preamble.appendChild(docNode.createComment('This is simply the filename'));
 Preambletxt=docNode.createTextNode(out.titl);
 Preamble.appendChild(Preambletxt);
-docNode.getDocumentElement.appendChild(Preamble);
+docRootNode.appendChild(Preamble);
 
 % Create purpose section
 Preamble=docNode.createElement('Purpose');
@@ -80,7 +82,7 @@ else
 end
 
 Preamble.appendChild(Preambletxt);
-docNode.getDocumentElement.appendChild(Preamble);
+docRootNode.appendChild(Preamble);
 
 % Create description section
 Preamble=docNode.createElement('Description');
@@ -93,7 +95,7 @@ else
 end
 
 Preamble.appendChild(Preambletxt);
-docNode.getDocumentElement.appendChild(Preamble);
+docRootNode.appendChild(Preamble);
 % [{'\n';'\n'} out.description]
 
 %Create InpArgs section
@@ -131,7 +133,7 @@ for i=1:size(out.InpArgs,1)
         InpArgs.appendChild(entry_node);
     end
 end
-docNode.getDocumentElement.appendChild(InpArgs);
+docRootNode.appendChild(InpArgs);
 
 %Create OptArgs section
 OptArgsNames={'Name' 'ShortDesc' 'TypeInd' 'LongDesc' 'Example' 'DataType' 'Struct'};
@@ -166,7 +168,7 @@ for i=1:size(out.OptArgs,1)
         OptArgs.appendChild(entry_node);
     end
 end
-docNode.getDocumentElement.appendChild(OptArgs);
+docRootNode.appendChild(OptArgs);
 
 %Create OutArgs section
 OutArgsNames={'Name' 'ShortDesc' 'TypeInd' 'LongDesc' 'Structure'};
@@ -200,7 +202,7 @@ for i=1:size(out.OutArgs,1)
         OutArgs.appendChild(entry_node);
     end
 end
-docNode.getDocumentElement.appendChild(OutArgs);
+docRootNode.appendChild(OutArgs);
 
 %% Create More About section
 Preamble=docNode.createElement('MoreAbout');
@@ -211,7 +213,7 @@ else
     Preambletxt=docNode.createTextNode(sprintf('%s\n',out.MoreAbout));
 end
 Preamble.appendChild(Preambletxt);
-docNode.getDocumentElement.appendChild(Preamble);
+docRootNode.appendChild(Preamble);
 
 %% Create Acknowledgements section
 Preamble=docNode.createElement('Acknowledgements');
@@ -223,7 +225,7 @@ else
 end
 
 Preamble.appendChild(Preambletxt);
-docNode.getDocumentElement.appendChild(Preamble);
+docRootNode.appendChild(Preamble);
 
 %% Create References section
 References = docNode.createElement('References');
@@ -233,7 +235,7 @@ for i=1:length(out.References)
     entry_node.appendChild(docNode.createTextNode((out.References{i})));
     References.appendChild(entry_node);
 end
-docNode.getDocumentElement.appendChild(References);
+docRootNode.appendChild(References);
 
 %% Create SeeAlso section
 SeeAlso = docNode.createElement('SeeAlso');
@@ -246,7 +248,7 @@ for i=1:length(out.SeeAlso)
         SeeAlso.appendChild(entry_node);
     end
 end
-docNode.getDocumentElement.appendChild(SeeAlso);
+docRootNode.appendChild(SeeAlso);
 
 
 %% Create Example section
@@ -292,7 +294,7 @@ for i=1:size(out.Ex,1)
         Ex.appendChild(entry_node);
     end
 end
-docNode.getDocumentElement.appendChild(Ex);
+docRootNode.appendChild(Ex);
 
 %% Create Extra Example section
 ExtraExNames={'Title' 'Desc' 'MATLABcode' 'Exec'};
@@ -337,7 +339,7 @@ for i=1:size(out.ExtraEx,1)
         ExtraEx.appendChild(entry_node);
     end
 end
-docNode.getDocumentElement.appendChild(ExtraEx);
+docRootNode.appendChild(ExtraEx);
 
 [FSDAroot]=fileparts(which('docsearchFS.m'));
 
@@ -345,10 +347,15 @@ Name=out.titl;
 
 fsep=filesep;
 fullpathFileName=[FSDAroot fsep 'helpfiles' fsep 'XML' fsep strtrim(Name) '.xml'];
+xmlWriter=matlab.io.xml.dom.DOMWriter;
+docNodechr=writeToString(xmlWriter,docNode);
+% writeToString declares UTF-16; the returned MATLAB character vector is
+% intended for UTF-8 XML output, so keep its declaration consistent.
+docNodechr=regexprep(docNodechr, ...
+    'encoding\s*=\s*"[^"]+"','encoding="UTF-8"','once');
 if write2file
-    xmlwrite(fullpathFileName,docNode);
+    writeToFile(xmlWriter,docNode,fullpathFileName,'UTF-8');
 end
-docNodechr=xmlwrite(docNode);
 end
 
 % http://stackoverflow.com/questions/35510368/python-remove-xd-from-xml
