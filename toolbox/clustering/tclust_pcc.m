@@ -1,7 +1,7 @@
 function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
 %tclust computes trimmed clustering with scatter restrictions
 %
-%<a href="matlab: docsearchFS('tclust')">Link to the help function</a>
+%<a href="matlab: docsearchFS('tclust_pcc')">Link to the help function</a>
 %
 %   tclust partitions the points in the n-by-v data matrix Y
 %   into k clusters.  This partition minimizes the trimmed sum, over all
@@ -625,7 +625,7 @@ function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
 %
 %
 %
-%<a href="matlab: docsearchFS('tclust')">Link to the help function</a>
+%<a href="matlab: docsearchFS('tclust_pcc')">Link to the help function</a>
 %
 %$LastChangedDate::                      $: Date of the last commit
 
