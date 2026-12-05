@@ -164,42 +164,61 @@ publish('Contents.m');
 cd(oldFolder)
 
 
-%% Create searchable database
+%% Keep only web pointers in the MATLAB release and index those pointers
 
-% save current path
-oldpath = path;
+% Save current path and add the staged FSDA checkout.
+oldpath=path;
 path2add=[FSDAProjFolder fsep 'FSDA'];
 addpath(path2add);
 
 FileName=[FSroot filesep 'addFSDA2path'];
 FullPath=which(FileName);
-%Navigate to the main folder of FSDA
 FSDAroot=fileparts(FullPath);
-% FSDApointers = full path for folder which creates pointer files
-FSDApointers=[FSDAroot fsep 'helpfiles' fsep 'pointersHTML'];
+FSDApointers=fullfile(FSDAroot,'helpfiles','pointersHTML');
 
-% Starting in R2022a, the builddocsearchdb function creates the subfolder
-% helpsearch-v4 to contain the search database files. Previously,
-% builddocsearchdb created a subfolder named helpsearch-v3.
-% To ensure the documentation for FSDA toolbox is searchable in any version
-% we have to run buildocsearchdb also on R2021b
-
-% The following line assumes that the path of MATLAB 2021b is 
-% C:\Program Files\MATLAB\R2021b
-
-% bdocsearch2021b=['eval(''addpath(''''' FSDAroot ''''');builddocsearchdb(''''' FSDApointers ''''')'')'];
-% run builddocsearchdb and quit
-% bdocsearch2021b=['eval(''addpath(''''' FSDAroot ''''');builddocsearchdb(''''' FSDApointers ''''');quit'')'];
-bdocsearch2021b=['addpath(''' FSDAroot ''');builddocsearchdb(''' FSDApointers ''');quit'];
-[status]=system(['"C:\Program Files\MATLAB\R2021b\bin\matlab.exe" -nodesktop -nosplash -noFigureWindows -r ' bdocsearch2021b ]);
-
-if status~=0
-       error('FSDA:CreatetoolboxFile:WrgBdocSdb','Could not execute builddocsearchdb in MATLAB 2021b')
+% Full local HTML pages are not part of the release. The online pages are
+% deployed from FSDAweb; the toolbox release keeps only the pointer pages.
+localHelp=fullfile(FSDAroot,'helpfiles','FSDA');
+webStaging=fullfile(FSDAroot,'helpfiles','FSDAweb');
+if isfolder(localHelp)
+    rmdir(localHelp,'s')
+end
+if isfolder(webStaging)
+    rmdir(webStaging,'s')
 end
 
+pointerPages=dir(fullfile(FSDApointers,'*.html'));
+if isempty(pointerPages)
+    error('FSDA:CreatetoolboxFile:MissingPointers', ...
+        ['No MATLAB Help pointer pages were found in ' FSDApointers ...
+        '. Run CreateFSDAhelpFiles and commit the pointer files first.'])
+end
+
+% Remove stale indexes before rebuilding the database for the current
+% pointer pages. builddocsearchdb makes MATLAB Help search return these
+% lightweight pages, which redirect to the online documentation.
+oldIndexes=dir(fullfile(FSDApointers,'helpsearch-v*'));
+for i=1:numel(oldIndexes)
+    if oldIndexes(i).isdir
+        rmdir(fullfile(FSDApointers,oldIndexes(i).name),'s')
+    else
+        delete(fullfile(FSDApointers,oldIndexes(i).name))
+    end
+end
+
+% MATLAB R2021b produces helpsearch-v3; later releases produce the newer
+% database format. Build both to preserve the toolbox's supported range.
+bdocsearch2021b=['addpath(''' FSDAroot ''');builddocsearchdb(''' ...
+    FSDApointers ''');quit'];
+[status]=system(['"C:\Program Files\MATLAB\R2021b\bin\matlab.exe" ' ...
+    '-nodesktop -nosplash -noFigureWindows -r ' bdocsearch2021b]);
+if status~=0
+    error('FSDA:CreatetoolboxFile:WrgBdocSdb', ...
+        'Could not execute builddocsearchdb in MATLAB 2021b.')
+end
 builddocsearchdb(FSDApointers);
 
-% restore previous path
+% Restore the user's MATLAB path.
 path(oldpath);
 
 

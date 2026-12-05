@@ -333,8 +333,8 @@ if Createnavbars == true
     
     if file3ID==-1
         
-        errmsg= ['Input file' FileTopBottomWithPath  'does not exist'];
-        error('FSDA:publishFunctionAlpha:WrngOutInputFiler',errmsg);
+        errmsg= ['Input file ' FileTopBottomWithPath  ' does not exist'];
+        error('FSDA:publishFunctionAlpha:WrngOutInputFiler', '%s', errmsg);
     end
     
     % Insert the content of file topscriptEmpty into fstring
