@@ -154,6 +154,7 @@ function kappa = vMFkappa(r, p, newtonsteps)
     %% Estimation of kappa from simulated vMF data, for several groups at once.
     % vMFkappa accepts a vector of mean resultant lengths r (one per group)
     % and returns a vector of kappa estimates in one call.
+    rng('default') 
     rng(1)
     p = 3;
     n1 = 1000; n2 = 1500; n3 = 800;
@@ -172,6 +173,7 @@ function kappa = vMFkappa(r, p, newtonsteps)
     %% High dimension (p=1536, as for document embeddings).
     % For this dimension and this value of kappa the two Bessel functions
     % in A_p(kappa) underflow, and their direct ratio cannot be computed.
+    rng('default') 
     rng(2)
     p = 1536; ktrue = 300;
     Y = vMFrnd(2000, ones(1,p), ktrue);

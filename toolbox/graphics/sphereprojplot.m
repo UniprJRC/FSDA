@@ -169,6 +169,7 @@ function [hax, out] = sphereprojplot(Y, varargin)
     %% Three vMF groups in dimension p=100.
     % The data are shown in the subspace of the three mean directions,
     % with the projection of the 95 per cent caps.
+    rng('default') 
     rng(1)
     p = 100; n = 200;
     mu = zeros(3,p); mu(1,1) = 1; mu(2,2) = 1; mu(3,3) = 1;
@@ -182,6 +183,7 @@ function [hax, out] = sphereprojplot(Y, varargin)
     %% Output of tclustvmf in high dimension.
     % Two groups and uniform contamination in dimension p=50. The plot
     % uses the estimated mean directions and concentrations.
+    rng('default') 
     rng(2)
     p = 50; n = 200;
     mu1 = [1 zeros(1,p-1)]; mu2 = [0 1 zeros(1,p-2)];
@@ -197,6 +199,7 @@ function [hax, out] = sphereprojplot(Y, varargin)
     % The same data in the subspace of the means, in the subspace of the
     % first 3 principal directions and in the subspace of 3 coordinates
     % chosen by the user.
+    rng('default') 
     rng(3)
     p = 30; n = 150;
     mu = zeros(3,p); mu(1,1:2) = [1 1]; mu(2,2:3) = [1 -1]; mu(3,4) = 1;
@@ -212,6 +215,7 @@ function [hax, out] = sphereprojplot(Y, varargin)
     % New data in the subspace of a previous plot.
     % The matrix out.V of the first call is used as projection in the
     % second call.
+    rng('default') 
     rng(4)
     p = 100; n = 200;
     mu = zeros(2,p); mu(1,1) = 1; mu(2,2) = 1;
@@ -224,6 +228,7 @@ function [hax, out] = sphereprojplot(Y, varargin)
 %
 %{
     % Data without groups: principal directions.
+    rng('default') 
     rng(5)
     p = 20;
     Y = vMFrnd(500, ones(1,p), 60);

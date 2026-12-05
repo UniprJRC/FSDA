@@ -153,6 +153,7 @@ function [P, talpha] = vMFcap(mu,kappa,conflev,npts)
     %% Simulated data with their confidence cap.
     % The cap at level 0.9 is superimposed to 500 units generated from
     % the same distribution; about 90 per cent of them are inside.
+    rng('default') 
     rng(1)
     mu = [0 0 1]; kappa = 15;
     Y = vMFrnd(500, mu, kappa);
@@ -178,6 +179,7 @@ function [P, talpha] = vMFcap(mu,kappa,conflev,npts)
     % The threshold of the cap is computed in dimension 300 and it is
     % checked on simulated data. The data and the cap are then shown with
     % sphereprojplot.
+    rng('default') 
     rng(2)
     p = 300;
     mu = zeros(1,p); mu(1) = 1;

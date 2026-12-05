@@ -214,6 +214,7 @@ function hax = sphereplot(Y, varargin)
 %
 %{
     %% Data on the sphere with all default options.
+    rng('default') 
     rng(1)
     Y = vMFrnd(300, [1 0 0], 20);
     sphereplot(Y);
@@ -223,6 +224,7 @@ function hax = sphereplot(Y, varargin)
     %% A circular (vMF) and an elliptical (Kent) group with their 95 per cent regions.
     % The boundaries are computed with vMFcap and Kentcap and passed as a
     % cell array.
+    rng('default') 
     rng(2)
     mu = [1 0 0]; kappavmf = 40;
     g3 = [0 1 0]; g1 = [0 0 1]; kappa = 80; beta = 32;
@@ -235,6 +237,7 @@ function hax = sphereplot(Y, varargin)
 %
 %{
     % Shaded regions versus contours only.
+    rng('default') 
     rng(3)
     g3 = [1 0 0; 0 1 0]; g1 = [0 0 1; 1 0 0];
     kappa = [100; 50]; beta = [40; 15];
@@ -259,6 +262,7 @@ function hax = sphereplot(Y, varargin)
 %
 %{
     % Nested regions at several confidence levels.
+    rng('default') 
     rng(4)
     g3 = [1 0 0]; g1 = [0 0 1]; kappa = 60; beta = 25;
     Y = Kentrnd(500, kappa, beta, g3, g1);
@@ -271,6 +275,7 @@ function hax = sphereplot(Y, varargin)
     % From a circular to an elongated cap: effect of beta.
     % kappa is fixed; the cap is circular for beta=0 and becomes more
     % elongated as beta approaches kappa/2.
+    rng('default') 
     rng(5)
     kappa = 60; betas = [0 15 25];
     g3 = [1 0 0]; g1 = [0 0 1];
@@ -287,6 +292,7 @@ function hax = sphereplot(Y, varargin)
     %% Units inside and outside a fitted region.
     % A Kent distribution is fitted to the data; the units outside the
     % fitted 95 per cent region are highlighted.
+    rng('default') 
     rng(6)
     n = 500;
     Y = Kentrnd(n, 80, 30, [1 0 0], [0 1 1]);
@@ -315,6 +321,7 @@ function hax = sphereplot(Y, varargin)
 %{
     % Output of tclustvmf.
     % The caps are computed from the estimated parameters at level 0.9.
+    rng('default') 
     rng(8)
     Y = [vMFrnd(200, [1 0 0], 40); vMFrnd(200, [0 1 1], 15); vMFrnd(30, [0 0 1], 0)];
     out = tclustvmf(Y, 2, 0.08, 50, 'msg', 0);
@@ -325,6 +332,7 @@ function hax = sphereplot(Y, varargin)
 %{
     % Data on the circle (p=2).
     % Two von Mises groups with their 95 per cent arcs.
+    rng('default') 
     rng(9)
     mu = [1 0; -1 1]; kappa = [10; 4];
     Y = [vMFrnd(200, mu(1,:), kappa(1)); vMFrnd(200, mu(2,:), kappa(2))];
@@ -334,6 +342,7 @@ function hax = sphereplot(Y, varargin)
 %
 %{
     % Opaque sphere with meridians and parallels, personalised colours.
+    rng('default') 
     rng(10)
     g3 = [1 1 0]; g1 = [0 0 1]; kappa = 60; beta = 25;
     Y = Kentrnd(400, kappa, beta, g3, g1);

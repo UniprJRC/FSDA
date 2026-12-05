@@ -92,6 +92,7 @@ function Y = vMFrnd(n, mu, kappa)
     %% A circular cap on the sphere (p=3).
     % 500 draws from a vMF distribution with mean direction [1 0 0],
     % plotted with the 95 per cent confidence cap.
+    rng('default') 
     rng(1)
     mu = [1 0 0]; kappa = 30;
     Y = vMFrnd(500, mu, kappa);
@@ -100,6 +101,7 @@ function Y = vMFrnd(n, mu, kappa)
 %
 %{
     %% von Mises data on the circle (p=2).
+    rng('default') 
     rng(2)
     mu = [1 1]; kappa = 8;
     Y = vMFrnd(300, mu, kappa);
@@ -111,6 +113,7 @@ function Y = vMFrnd(n, mu, kappa)
     % The length of the mean vector of the sample is close to
     % A_p(kappa)=I_{p/2}(kappa)/I_{p/2-1}(kappa), and vMFkappa recovers
     % kappa from it.
+    rng('default') 
     rng(3)
     p = 50; kappa = 100;
     mu = ones(1,p);
@@ -123,6 +126,7 @@ function Y = vMFrnd(n, mu, kappa)
 %
 %{
     % kappa=0: uniform distribution on the sphere.
+    rng('default') 
     rng(4)
     Y = vMFrnd(1000, [0 0 1], 0);
     sphereplot(Y);
@@ -130,6 +134,7 @@ function Y = vMFrnd(n, mu, kappa)
 %
 %{
     % Two vMF groups in dimension p=100 analysed with tclustvmf.
+    rng('default') 
     rng(5)
     p = 100; n = 200;
     mu1 = zeros(1,p); mu1(1) = 1;
