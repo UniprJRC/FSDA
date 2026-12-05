@@ -238,9 +238,9 @@ function out = LTStsLSmult(y,varargin)
 
 
 %{
-% Multiple level shift and variable selection. Example 1.
-% Detection of multiple Level Shifts followed by variable selection on the
-% dataset of the example before.
+    % Multiple level shift and variable selection. Example 1.
+    % Detection of multiple Level Shifts followed by variable selection on the
+    % dataset of the example before.
   load TTsugar   % UA-LT
   yin2   = sugar{:,1};
   out = LTStsLSmult(yin2,'maxLS',4,'alphaLTS',0.01,...
@@ -318,12 +318,12 @@ function out = LTStsLSmult(y,varargin)
     model.X = out.outX(:,3:end);
     
     [out_model_1, out_reduced_1] = LTStsVarSel(A','model',model,'plots',1);
-    cascade
+    % cascade
 
 %}
 
 %{
-    %% Detect level shifts with penalized seasonal profiles.
+    % Detect level shifts with penalized seasonal profiles.
     % The model accounts for smooth year-to-year changes in a one-harmonic
     % seasonal profile while LTStsLSmult searches for level shifts.
     rng(1)
@@ -357,7 +357,7 @@ function out = LTStsLSmult(y,varargin)
 %}
 
 %{
-    %% Detect level shifts while fitting an HP trend.
+    % Detect level shifts while fitting an HP trend.
     % The detector passes the HP trend choice and lambdaHP through to LTSts.
     rng(1)
     T=120;
