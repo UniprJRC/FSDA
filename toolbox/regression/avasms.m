@@ -279,9 +279,10 @@ function [BestSol,corMatrix]=avasms(y,X,varargin)
 % References:
 %
 %
-% Riani M., Atkinson A.C. and Corbellini A. (2022), Robust Transformations
-% for Multiple Regression via Additivity and Variance Stabilization,
-% submitted.
+% Riani, M., Atkinson, A. C., & Corbellini, A. (2024). Robust
+% Transformations for Multiple Regression via Additivity and Variance
+% Stabilization. Journal of Computational and Graphical Statistics, 33(1),
+% 85–100. https://doi.org/10.1080/10618600.2023.2205447
 %
 % Tibshirani R. (1987), Estimating optimal transformations for regression,
 % "Journal of the American Statistical Association", Vol. 83, 394-405.

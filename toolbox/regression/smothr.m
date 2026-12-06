@@ -78,8 +78,9 @@ function ysmo=smothr(l,x,y,w)
 % regression using the ACE algorithm, "Journal of Applied Statistics", Vol.
 % 32, pp. 243-258.
 %
-% Friedman, J.H. (1984), A variable span scatterplot smoother. Laboratory
-% for Computational Statistics, Stanford University, Technical Report No. 5.
+% Friedman, J. H. (1984). A Variable Span Smoother. Tech. Rep. No. 5,
+% Laboratory for Computational Statistics, Dept. of Statistics, Stanford
+% Univ., California.
 %
 %
 % Copyright 2008-2025.

@@ -118,8 +118,8 @@ function out = boxtest(Y,group,varargin)
 %
 % References:
 %
-% Mardia, K.V., J.T. Kent, and J.M. Bibby (1979), "Multivariate Analysis,"
-% Academic Press, London, pp. 140. [MKB].
+% Mardia, K.V., J.T. Kent, and J.M. Bibby (1979), "Multivariate Analysis",
+% Academic Press, London [MKB].
 %
 % Rencher A.C. (2002), "Methods of Multivariate Analysis", 2nd edition,
 % Wiley, New York, pp. 280-284.

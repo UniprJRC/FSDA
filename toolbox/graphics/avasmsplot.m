@@ -19,11 +19,11 @@ function BigAx=avasmsplot(BestSol,varargin)
 %                 using the p-value of the Durbin Watson test (rescaled by
 %                 the value of $R^22$ and the number of units not declared as
 %                 outliers).
-%                 Colums 1-5 contain boolean information about the usage of
+%                 Columns 1-5 contain boolean information about the usage of
 %                 options: orderR2, scail, trapezoid, rob,
 %                 tyinitial. These 5 columns are ordered in non decreasing
 %                 way depending on the frequency in which a particular
-%                 option has been used in the set of admissiable solutions.
+%                 option has been used in the set of admissible solutions.
 %                 For example, if option orderR2 is the only one
 %                 which is always used in the set of admissible solutions,
 %                 then column 1 is associated to orderR2.
@@ -140,9 +140,10 @@ function BigAx=avasmsplot(BestSol,varargin)
 %
 % References:
 %
-%   Riani M. and Atkinson A.C. and Corbellini A. (2023), Robust Transformations
-%   for Multiple Regression via Additivity and Variance Stabilization,
-%   submitted.
+% Riani, M., Atkinson, A. C., & Corbellini, A. (2024). Robust
+% Transformations for Multiple Regression via Additivity and Variance
+% Stabilization. Journal of Computational and Graphical Statistics, 33(1),
+% 85–100. https://doi.org/10.1080/10618600.2023.2205447
 %
 % Copyright 2008-2025.
 % Written by FSDA team

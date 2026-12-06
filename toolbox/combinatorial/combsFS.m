@@ -8,11 +8,11 @@ function P = combsFS(v,m)
 % therefore very inefficient. Our iterative counterpart also makes better
 % use of memory, first because it works iteratively, and then because we
 % force computations in the lowest possible precision. This is not a
-% limitation, because the algotithm first builds the matrix P of all
+% limitation, because the algorithm first builds the matrix P of all
 % m-combinations starting from the first n natural numbers, for which
 % double precision is not at all needed. Then, if the input vector b is
 % different from vector 1:v, then the desired P is simply obtained as P =
-% v(P). Note also that we build the matrix P by going over colums rather
+% v(P). Note also that we build the matrix P by going over columns rather
 % than over lines. This is faster, as MATLAB indexes the elements of a
 % matrix by column first.
 %

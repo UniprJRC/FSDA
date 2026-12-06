@@ -81,7 +81,7 @@ function d2_adj = mdPartialMD2full(d2, p, pobs, varargin)
 %
 % References:
 %
-%   Little, R. J. A., & Rubin, D. B. (2020). Statistical Analysis with
+%   Little, R. J. A., & Rubin, D. B. (2019). Statistical Analysis with
 %   Missing Data (3rd ed.). Hoboken, NJ: John Wiley & Sons.
 %
 %   Wilks, S. S. (1962). Mathematical Statistics. John Wiley & Sons,

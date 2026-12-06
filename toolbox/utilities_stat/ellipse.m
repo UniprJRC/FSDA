@@ -73,8 +73,8 @@ function [Ell , he] = ellipse(mu, Sigma, conflev, Color, axesellipse)
 %
 % References:
 %
-% Mardia, K.V., J.T. Kent, and J.M. Bibby (1979), "Multivariate Analysis,"
-% Academic Press, London, p. 140. [MKB].
+% Mardia, K.V., J.T. Kent, and J.M. Bibby (1979), "Multivariate Analysis",
+% Academic Press, London [MKB].
 %
 %
 % Copyright 2008-2025.
