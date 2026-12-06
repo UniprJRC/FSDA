@@ -11,9 +11,12 @@ function outHELP=CreateFSDAhelpFiles(varargin)
 %
 % Output:
 %   outHELP: structure containing the included/excluded files, pages with
-%            publishing problems, web page paths, and parsed documentation.
+%            publishing problems, web page paths, parsed documentation, and
+%            uncertain bibliography duplicate candidates.
 %            outHELP.ExampleErrors is a two-column cell array containing
 %            function names and example execution error messages.
+%            outHELP.DuplicateReferences contains possible duplicate pairs
+%            for manual review; its first row contains the column headings.
 %
 % Optional name-value inputs:
 %   'force'       : Force regeneration of Contents.m files. Default false.
@@ -90,6 +93,7 @@ list=findDir(FSDAroot,'InclDir',InclDir,'ExclDir',ExclDir);
 disp('List of files which have been excluded (with path)')
 disp(FilesExcluded(:,[1 9]))
 
+fsep=filesep;
 localRoot=fullfile(FSDAroot,'helpfiles','FSDA');
 helpFilesRoot=fullfile(FSDAroot,'helpfiles');
 if ~isfolder(helpFilesRoot)
@@ -261,8 +265,56 @@ fileCate=publishFunctionCate(FilesIncluded,'webhelp',true, ...
     'outputDir',webRoot);
 fileAlpha=publishFunctionAlpha(FilesIncluded,'CreateTxtFile',true, ...
     'webhelp',true,'outputDir',webRoot);
-[fileBiblio,Cits]=publishBibliography(FilesIncluded,OUTweb, ...
+[fileBiblio,Cits,DuplicateReferences]=publishBibliography(FilesIncluded,OUTweb, ...
     'webhelp',true,'outputDir',webRoot);
+if size(DuplicateReferences,1)>1
+    fprintf(['\nPotential duplicate bibliography references need review. ' ...
+        'These candidates were not merged automatically.\n'])
+    for duplicateIndex=2:size(DuplicateReferences,1)
+        fprintf('\nCandidate %d\n',duplicateIndex-1)
+        fprintf('  Reference 1: %s\n',DuplicateReferences{duplicateIndex,1})
+        fprintf('  Source file(s): ')
+        sourceFilePaths=strsplit(DuplicateReferences{duplicateIndex,3},';');
+        for sourceFileIndex=1:numel(sourceFilePaths)
+            sourceFilePath=strtrim(sourceFilePaths{sourceFileIndex});
+            if isempty(sourceFilePath)
+                continue
+            end
+            [~,sourceFileName,sourceFileExtension]=fileparts(sourceFilePath);
+            fileLabel=[sourceFileName sourceFileExtension];
+            linkTarget=strrep(sourceFilePath,char(39),[char(39) char(39)]);
+            fprintf('<a href="matlab: edit(''%s'')">%s</a>', ...
+                linkTarget,fileLabel)
+            if sourceFileIndex<numel(sourceFilePaths)
+                fprintf('; ')
+            end
+        end
+        fprintf('\n')
+        fprintf('  Source path(s): %s\n',DuplicateReferences{duplicateIndex,5})
+        fprintf('  Reference 2: %s\n',DuplicateReferences{duplicateIndex,2})
+        fprintf('  Source file(s): ')
+        sourceFilePaths=strsplit(DuplicateReferences{duplicateIndex,4},';');
+        for sourceFileIndex=1:numel(sourceFilePaths)
+            sourceFilePath=strtrim(sourceFilePaths{sourceFileIndex});
+            if isempty(sourceFilePath)
+                continue
+            end
+            [~,sourceFileName,sourceFileExtension]=fileparts(sourceFilePath);
+            fileLabel=[sourceFileName sourceFileExtension];
+            linkTarget=strrep(sourceFilePath,char(39),[char(39) char(39)]);
+            fprintf('<a href="matlab: edit(''%s'')">%s</a>', ...
+                linkTarget,fileLabel)
+            if sourceFileIndex<numel(sourceFilePaths)
+                fprintf('; ')
+            end
+        end
+        fprintf('\n')
+        fprintf('  Source path(s): %s\n',DuplicateReferences{duplicateIndex,6})
+        fprintf('  Review reason: %s\n\n',DuplicateReferences{duplicateIndex,7})
+    end
+else
+    fprintf('\nNo uncertain bibliography duplicate candidates were found.\n')
+end
 
 % Templates are build inputs, not pages for deployment or search.
 for i=1:numel(templateFiles)
@@ -334,7 +386,7 @@ if fid<0
 end
 sitemapCleaner=onCleanup(@() fclose(fid));
 fprintf(fid,'<?xml version="1.0" encoding="UTF-8"?>\n');
-fprintf(fid,'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n');
+fprintf(fid,['<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n']);
 baseURL='https://rosa.unipr.it/FSDA/';
 for i=1:numel(htmlPages)
     loc=xmlEscape([baseURL htmlPages(i).name]);
@@ -392,6 +444,7 @@ outHELP.WebFiles=struct('functionAlpha', ...
 outHELP.OUT=OUTweb;
 outHELP.OUTweb=OUTweb;
 outHELP.Cits=Cits;
+outHELP.DuplicateReferences=DuplicateReferences;
 outHELP.FSDAweb=webRoot;
 outHELP.Sitemap=sitemapFile;
 

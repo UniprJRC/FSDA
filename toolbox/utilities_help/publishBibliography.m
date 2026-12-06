@@ -1,4 +1,4 @@
-function [fstring,citsCell]=publishBibliography(InputCell,OUT, varargin)
+function [fstring,citsCell,duplicateReport]=publishBibliography(InputCell,OUT, varargin)
 %publishBibliography enables to create web page which contains the references inside the input .m files
 %
 %<a href="matlab: docsearchFS('publishBibliography')">Link to the help function</a>
@@ -72,10 +72,15 @@ function [fstring,citsCell]=publishBibliography(InputCell,OUT, varargin)
 %                folder specified by input option "outputDir" .
 %     citsCell : References, associated file and path. Cell.
 %                Cell with three columns.
-%                First column = citation.
+%                First column = cleaned citation text.
 %                Second column = FileName of associated file where citation
 %                was found.
 %                Third column = Path of associated file.
+% duplicateReport : Potential duplicate pairs not automatically merged. Cell.
+%                Seven columns: two references, source files and paths for
+%                each reference, and the reason for review. The source-file
+%                columns contain full paths. These pairs remain separate in
+%                the bibliography.
 %
 % More About:
 %
@@ -105,7 +110,9 @@ function [fstring,citsCell]=publishBibliography(InputCell,OUT, varargin)
 % Monitoring of Many Time Series with Application to Fraud Detection,
 % "Econometrics and Statistics". [quoted below as RPRH].
 %
-% The string [quoted below as RPRH] does not appear in the bibliography
+% The string [quoted below as RPRH] does not appear in the bibliography.
+% A trailing explanatory note in parentheses after the final citation period
+% is also omitted from the bibliography.
 %
 %
 % See also:    publishfunctionAlpha.m, publishfunctionCate.m, publishFS.m
@@ -270,47 +277,24 @@ end
 
 
 citsCell=extractRefs(OUT, InputCell);
-% Sort all the rows by alphabetical order based on citation
+% Remove annotations from the citation text while retaining each source row.
+for i=1:size(citsCell,1)
+    citsCell{i,1}=removeReferenceAnnotations(citsCell{i,1});
+end
 citsCell=sortrows(citsCell,1);
-% citsCell=citsCell;
-% remove in any citation what is inside the square brackets
-% The expression ' .\[.*\]' means find a string with any character (but just one) followed
-% by [ containing any sequence of words up to ]
-for i=1:length(citsCell)
-    citsCell{i,1}=regexprep(citsCell{i,1},'.\[.*\]','');
-end
 
+% Build one canonical display entry per confidently matched reference.
+% Keep possible same-author/year matches separate and return them for review.
+[uniqueReferences,duplicateReport]=deduplicateReferences(citsCell);
 
-% cits=unique(citsCell(:,1),'sorted');
-[~,ia]=unique(citsCell(:,1));
-
-cits=citsCell(ia,:);
-
-% Remove duplicate references
-uniquesTab=cell2table(cits);
-
-% Remove reference which are virtually equal, that is the lines which have
-% an edit distance https://en.wikipedia.org/wiki/Edit_distance smaller than
-% 8
-%
-boo=false(size(cits,1),1);
-
-for i=2:size(uniquesTab,1)
-    if wfEdits(char(uniquesTab{i,1}),char(uniquesTab{i-1,1}))<8
-        boo(i)=true;
-    end
-end
-uniquesTab(boo,:)=[];
-
-% Create 'bibliography.html' file for all uniques references inside all
+% Create 'bibliography.html' file for all unique references inside all
 % MATLAB source files.
 
 % strInsert is the string which will contain all the citations in HTML format
 strInsert='';
 
-for ii = 2:size(uniquesTab,1)
-    
-    refEntry=char(uniquesTab{ii,1});
+for ii = 1:numel(uniqueReferences)
+    refEntry=uniqueReferences{ii};
     refText=refEntry;
     
     % write in italic what is inside double quotes
@@ -329,21 +313,10 @@ for ii = 2:size(uniquesTab,1)
         refText=tmpText;
     end
     
-    % delete every citation that is inside square brackets
-    % also including brackets (inside html help files only!)
-    quadStart=regexp(refText,'\[','once');
-    if (~isempty(quadStart))
-        quadEnd=regexp(refText,'\]','once');
-        refText=[ refText(1:quadStart-1) refText(quadEnd+1:end)];
-    end
-    
     strInsert = [strInsert '<p>' refText '</p>' newline]; %#ok<AGROW>
 end
 
 % Insert hypertextual link to all http or https references
-% pos=regexp(strInsert,'(https?://(?:\w*[\.-]*/*)*)','match')
-% strInsert=regexprep(strInsert,'(https?://(?:\w*[\.-]*/*)*)','<a href="$1">$1</a>');
-
 strInsert=regexprep(strInsert,'(https?://(?:\w*[\.-]*/*)*)','<a href="$1">$1</a>');
 
 strInsert = [strInsert '<p><hr /> <center><i>This page has been automatically generated' ...
@@ -423,23 +396,461 @@ end
 References=References(1:j-1,:);
 end
 
-function d = wfEdits(S1,S2)
-% Wagner-Fischer algorithm to calculate the edit distance / Levenshtein distance.
-%
-N1 = 1+numel(S1);
-N2 = 1+numel(S2);
-%
-D = zeros(N1,N2);
-D(:,1) = 0:N1-1;
-D(1,:) = 0:N2-1;
-%
-for r = 2:N1
-    for c = 2:N2
-        D(r,c) = min([D(r-1,c)+1, D(r,c-1)+1, D(r-1,c-1)+~strcmpi(S1(r-1),S2(c-1))]);
+function reference=removeReferenceAnnotations(reference)
+% Remove explicitly marked trailing notes and standalone trailing comments.
+reference=strtrim(reference);
+annotationPattern=['\s*\[[^\]]*\]\s*[\.,;]*\s*' char(39) '*\s*$'];
+reference=regexprep(reference,annotationPattern,'');
+reference=strtrim(reference);
+
+% Remove a final parenthetical note only when it follows a sentence-ending
+% period. The scan supports nested parentheses, as in C_p(kappa).
+if isempty(reference) || reference(end)~=')'
+    return
+end
+
+depth=0;
+openParenthesis=[];
+for i=length(reference):-1:1
+    if reference(i)==')'
+        depth=depth+1;
+    elseif reference(i)=='('
+        depth=depth-1;
+        if depth==0
+            openParenthesis=i;
+            break
+        end
     end
 end
-d = D(end);
-%
+if isempty(openParenthesis)
+    return
+end
+prefix=reference(1:openParenthesis-1);
+if ~isempty(regexp(prefix,'\.\s+$','once'))
+    reference=strtrim(prefix);
+end
+end
+
+function [uniqueReferences,duplicateReport]=deduplicateReferences(citsCell)
+% Match exact identifiers first, then compare normalized citation tokens.
+% Fuzzy matching is restricted to the same author list and year. Possible
+% cross-year matches are reported but are never merged automatically.
+
+n=size(citsCell,1);
+parent=(1:n)';
+textMap=containers.Map('KeyType','char','ValueType','double');
+doiMap=containers.Map('KeyType','char','ValueType','double');
+isbnMap=containers.Map('KeyType','char','ValueType','double');
+info=cell(n,1);
+authorYearMap=containers.Map('KeyType','char','ValueType','any');
+reportMap=containers.Map('KeyType','char','ValueType','any');
+
+for i=1:n
+    reference=citsCell{i,1};
+    info{i}=referenceComparisonInfo(reference);
+
+    key=info{i}.textKey;
+    if ~isempty(key)
+        mapKey=['text:' key];
+        if isKey(textMap,mapKey)
+            parent=mergeReferenceRows(parent,i,textMap(mapKey));
+        else
+            textMap(mapKey)=i;
+        end
+    end
+
+    identifiers=extractReferenceDOIs(reference);
+    for j=1:numel(identifiers)
+        mapKey=['doi:' identifiers{j}];
+        if isKey(doiMap,mapKey)
+            parent=mergeReferenceRows(parent,i,doiMap(mapKey));
+        else
+            doiMap(mapKey)=i;
+        end
+    end
+
+    identifiers=extractReferenceISBNs(reference);
+    for j=1:numel(identifiers)
+        mapKey=['isbn:' identifiers{j}];
+        if isKey(isbnMap,mapKey)
+            parent=mergeReferenceRows(parent,i,isbnMap(mapKey));
+        else
+            isbnMap(mapKey)=i;
+        end
+    end
+
+    % A numbered institutional report can identify the same work even when
+    % its citations show different years. Require matching authors, report
+    % number, institution, and substantial citation-text agreement.
+    if ~isempty(info{i}.reportID) && info{i}.hasStanford && ...
+            ~isempty(info{i}.authorKey)
+        reportKey=[info{i}.authorKey '|stanford|' info{i}.reportID];
+        if isKey(reportMap,reportKey)
+            rows=reportMap(reportKey);
+            for j=1:numel(rows)
+                other=rows(j);
+                similarity=referenceTokenSimilarity(info{i}.tokens, ...
+                    info{other}.tokens,info{i}.year,info{other}.year);
+                if similarity>=0.65
+                    parent=mergeReferenceRows(parent,i,other);
+                end
+            end
+            reportMap(reportKey)=[rows i];
+        else
+            reportMap(reportKey)=i;
+        end
+    end
+
+    if ~isempty(info{i}.authorYearKey)
+        if isKey(authorYearMap,info{i}.authorYearKey)
+            rows=authorYearMap(info{i}.authorYearKey);
+            for j=1:numel(rows)
+                other=rows(j);
+                similarity=referenceTokenSimilarity(info{i}.tokens, ...
+                    info{other}.tokens,info{i}.year,info{other}.year);
+                sameReport=~isempty(info{i}.reportID) && ...
+                    strcmp(info{i}.reportID,info{other}.reportID) && ...
+                    hasSharedReportInstitution(info{i},info{other});
+                if (similarity>=0.88 && min(numel(info{i}.tokens), ...
+                        numel(info{other}.tokens))>=9) || ...
+                        (sameReport && similarity>=0.65)
+                    parent=mergeReferenceRows(parent,i,other);
+                end
+            end
+            authorYearMap(info{i}.authorYearKey)=[rows i];
+        else
+            authorYearMap(info{i}.authorYearKey)=i;
+        end
+    end
+end
+
+roots=zeros(n,1);
+for i=1:n
+    roots(i)=findReferenceRoot(parent,i);
+end
+
+groupRoots=unique(roots);
+uniqueReferences=cell(0,1);
+groupMembers=cell(0,1);
+groupInfo=cell(0,1);
+for i=1:numel(groupRoots)
+    members=find(roots==groupRoots(i));
+    references=citsCell(members,1);
+    if all(cellfun(@isempty,references))
+        continue
+    end
+    [canonicalReference,coreReference]=mergeReferenceVariants(references);
+    if isempty(canonicalReference)
+        continue
+    end
+    uniqueReferences{end+1,1}=canonicalReference; %#ok<AGROW>
+    groupMembers{end+1,1}=members; %#ok<AGROW>
+    groupInfo{end+1,1}=referenceComparisonInfo(coreReference); %#ok<AGROW>
+end
+
+% Preserve alphabetical display order and keep the source groups aligned.
+[uniqueReferences,sortOrder]=sort(uniqueReferences);
+groupMembers=groupMembers(sortOrder);
+groupInfo=groupInfo(sortOrder);
+
+duplicateReport={'Reference 1','Reference 2', ...
+    'Source file paths for reference 1','Source file paths for reference 2', ...
+    'Paths for reference 1','Paths for reference 2','Reason for review'};
+authorMap=containers.Map('KeyType','char','ValueType','any');
+for i=1:numel(groupInfo)
+    key=groupInfo{i}.authorKey;
+    if isempty(key)
+        continue
+    end
+    if isKey(authorMap,key)
+        indices=authorMap(key);
+        authorMap(key)=[indices i];
+    else
+        authorMap(key)=i;
+    end
+end
+authorKeys=keys(authorMap);
+for k=1:numel(authorKeys)
+    indices=authorMap(authorKeys{k});
+    for i=1:numel(indices)-1
+        for j=i+1:numel(indices)
+            group1=indices(i);
+            group2=indices(j);
+            first=groupInfo{group1};
+            second=groupInfo{group2};
+            sameYear=~isempty(first.year) && strcmp(first.year,second.year);
+            if sameYear
+                similarity=referenceTokenSimilarity(first.tokens,second.tokens, ...
+                    first.year,second.year);
+                % High similarity pairs should already have been merged. Report
+                % only plausible remaining variants for manual inspection.
+                if similarity<0.55 || min(numel(first.tokens), ...
+                        numel(second.tokens))<8
+                    continue
+                end
+                reason=sprintf('Same authors and year; token overlap %.2f', ...
+                    similarity);
+            else
+                if isempty(first.year) || isempty(second.year)
+                    continue
+                end
+                similarity=referenceTokenSimilarity(first.tokens,second.tokens, ...
+                    first.year,second.year);
+                if similarity<0.85 || min(numel(first.tokens), ...
+                        numel(second.tokens))<9
+                    continue
+                end
+                reason=sprintf(['Same authors and highly similar citation, ' ...
+                    'but years differ (%s vs %s); review before merging'], ...
+                    first.year,second.year);
+            end
+
+            members1=groupMembers{group1};
+            members2=groupMembers{group2};
+            files1=referenceSourceFilePaths(citsCell,members1);
+            files2=referenceSourceFilePaths(citsCell,members2);
+            paths1=unique(citsCell(members1,3));
+            paths2=unique(citsCell(members2,3));
+            duplicateReport(end+1,:)={uniqueReferences{group1}, ...
+                uniqueReferences{group2},joinReferenceValues(files1), ...
+                joinReferenceValues(files2),joinReferenceValues(paths1), ...
+                joinReferenceValues(paths2),reason}; %#ok<AGROW>
+        end
+    end
+end
+end
+
+function info=referenceComparisonInfo(reference)
+% Extract normalized tokens and the identifiers used by the matcher.
+core=stripReferenceLinksAndDOI(removeReferenceAnnotations(reference));
+core=regexprep(core,'<[^>]*>',' ');
+core=strrep(core,'*','');
+core=strrep(core,'&',' and ');
+core=strrep(core,char(8211),'-');
+core=strrep(core,char(8212),'-');
+core=strrep(core,char(8217),char(39));
+core=regexprep(core,'(?i)\bj\.?\s+machine learning research\b', ...
+    'journal of machine learning research');
+core=regexprep(core,'(?i)\bj\.?\s+computational and graphical statistics\b', ...
+    'journal of computational and graphical statistics');
+core=regexprep(core,'(?i)\btech\.?\s+rep\.?\s*','technical report ');
+core=regexprep(core,'(?i)\bvol(?:ume)?\.?\s*(?=\d)',' ');
+core=regexprep(core,'(?i)\bpp?\.?\s*(?=\d)',' ');
+core=regexprep(core,'(?i)\b(?:no\.?|number)\s*(?=\d)',' ');
+core=lower(core);
+yearStart=regexp(core,'\(\s*\d{4}[a-z]?\s*\)','once');
+if isempty(yearStart)
+    tokens=regexp(core,'[a-z]+|\d+','match');
+else
+    authorTokens=regexp(core(1:yearStart-1),'[a-z]+|\d+','match');
+    % One-letter tokens in the author block are initials. Keep one-letter
+    % terms after the year because they can distinguish titles (for example,
+    % software or variable names).
+    authorTokens=authorTokens(cellfun(@numel,authorTokens)>1);
+    remainingTokens=regexp(core(yearStart:end),'[a-z]+|\d+','match');
+    tokens=[authorTokens remainingTokens];
+end
+textKey=strjoin(tokens,' ');
+
+yearMatch=regexpi(reference,'\((\d{4}[a-z]?)\)','tokens','once');
+year='';
+if ~isempty(yearMatch)
+    year=lower(yearMatch{1});
+end
+authorKey=referenceAuthorKey(reference);
+authorYearKey='';
+if ~isempty(authorKey) && ~isempty(year)
+    authorYearKey=[authorKey '|' year];
+end
+
+reportMatch=regexpi(core,'(?:technical\s+report)\s+(?:no\.?\s*)?(\d+)', ...
+    'tokens','once');
+reportID='';
+if ~isempty(reportMatch)
+    reportID=reportMatch{1};
+end
+
+info=struct('tokens',{tokens},'textKey',textKey,'authorKey',authorKey, ...
+    'authorYearKey',authorYearKey,'year',year,'reportID',reportID, ...
+    'hasStanford',~isempty(regexpi(core,'\bstanford\b','once')));
+end
+
+function key=referenceAuthorKey(reference)
+% Use surnames before the year and ignore initials and name punctuation.
+yearStart=regexp(reference,'\(\s*\d{4}[a-z]?\s*\)','once');
+if isempty(yearStart)
+    key='';
+    return
+end
+authorText=reference(1:yearStart-1);
+names=regexpi(authorText,'[a-z]+','match');
+keep=cellfun(@numel,names)>1;
+names=names(keep);
+names=cellfun(@lower,names,'UniformOutput',false);
+names=names(~ismember(names,{'and','et'}));
+key=strjoin(names,'');
+end
+
+function similarity=referenceTokenSimilarity(tokens1,tokens2,year1,year2)
+% Use token containment to tolerate citations that omit some metadata.
+tokens1=unique(tokens1);
+tokens2=unique(tokens2);
+if ~isempty(year1)
+    tokens1(strcmp(tokens1,year1))=[];
+end
+if ~isempty(year2)
+    tokens2(strcmp(tokens2,year2))=[];
+end
+if isempty(tokens1) || isempty(tokens2)
+    similarity=0;
+else
+    similarity=numel(intersect(tokens1,tokens2))/min(numel(tokens1),numel(tokens2));
+end
+end
+
+function yes=hasSharedReportInstitution(info1,info2)
+yes=info1.hasStanford && info2.hasStanford;
+end
+
+function core=stripReferenceLinksAndDOI(reference)
+core=regexprep(reference,'https?://[^\s<>]+','');
+core=regexprep(core,'(?i)doi\s*:?\s*10\.\d{4,9}/[^\s,;<>]+','');
+core=regexprep(core,'10\.\d{4,9}/[^\s,;<>]+','');
+core=regexprep(core,'[,;\s]+$','');
+core=strtrim(core);
+end
+
+function [canonicalReference,coreReference]=mergeReferenceVariants(references)
+% Select the cleanest citation and append the union of available links.
+cores=cell(size(references));
+scores=zeros(size(references));
+allURLs=cell(0,1);
+allDOIs=cell(0,1);
+for i=1:numel(references)
+    reference=references{i};
+    cores{i}=stripReferenceLinksAndDOI(reference);
+    scores(i)=length(cores{i});
+    if ~isempty(cores{i}) && any(cores{i}(end)=='.!?')
+        scores(i)=scores(i)+2;
+    end
+    % Prefer the singular page marker when a citation gives one page only.
+    % This prevents a less careful "pp. 140" variant from winning solely
+    % because it contains one additional character.
+    if ~isempty(regexpi(cores{i},'\bpp\.?\s*\d+\s*[.,;]?\s*$','once'))
+        scores(i)=scores(i)-2;
+    end
+    urls=extractReferenceURLs(reference);
+    allURLs=appendUniqueText(allURLs,urls);
+    dois=extractReferenceDOIs(reference);
+    allDOIs=appendUniqueText(allDOIs,dois);
+end
+[~,best]=max(scores);
+coreReference=cores{best};
+canonicalReference=coreReference;
+
+% Retain all distinct source URLs. Add a DOI link when the DOI was supplied
+% without a URL that already contains it.
+for i=1:numel(allDOIs)
+    doi=allDOIs{i};
+    doiAlreadyLinked=false;
+    for j=1:numel(allURLs)
+        if ~isempty(strfind(lower(allURLs{j}),lower(doi))) %#ok<STREMP>
+            doiAlreadyLinked=true;
+            break
+        end
+    end
+    if ~doiAlreadyLinked
+        allURLs{end+1,1}=['https://doi.org/' doi]; %#ok<AGROW>
+    end
+end
+
+if ~isempty(allURLs)
+    % Keep terminal punctuation before the appended URLs, if present, so it
+    % is not captured as part of the hyperlink.
+    if ~isempty(canonicalReference) && canonicalReference(end)=='.'
+        canonicalReference=canonicalReference(1:end-1);
+    end
+    canonicalReference=[strtrim(canonicalReference) ', ' ...
+        joinReferenceValues(allURLs)];
+end
+end
+
+function urls=extractReferenceURLs(reference)
+urls=regexp(reference,'https?://[^\s<>]+','match');
+for i=1:numel(urls)
+    urls{i}=regexprep(urls{i},'[.,;]+$','');
+end
+urls=appendUniqueText(cell(0,1),urls);
+end
+
+function dois=extractReferenceDOIs(reference)
+dois=regexpi(reference,'10\.\d{4,9}/[^\s,;<>]+','match');
+for i=1:numel(dois)
+    dois{i}=regexprep(dois{i},'[.,;:]+$','');
+    dois{i}=lower(dois{i});
+end
+dois=appendUniqueText(cell(0,1),dois);
+end
+
+function isbns=extractReferenceISBNs(reference)
+% Extract ISBN values only when the citation explicitly labels an ISBN.
+matches=regexpi(reference,'ISBN(?:-1[03])?\s*:?\s*([0-9Xx-]{10,17})', ...
+    'tokens');
+isbns=cell(0,1);
+for i=1:numel(matches)
+    isbn=upper(regexprep(matches{i}{1},'-',''));
+    if ~any(strcmp(isbns,isbn))
+        isbns{end+1,1}=isbn; %#ok<AGROW>
+    end
+end
+end
+
+function values=appendUniqueText(values,items)
+for i=1:numel(items)
+    item=items{i};
+    if isempty(item)
+        continue
+    end
+    if ~any(strcmpi(values,item))
+        values{end+1,1}=item; %#ok<AGROW>
+    end
+end
+end
+
+function parent=mergeReferenceRows(parent,row1,row2)
+root1=findReferenceRoot(parent,row1);
+root2=findReferenceRoot(parent,row2);
+if root1~=root2
+    parent(root2)=root1;
+end
+end
+
+function root=findReferenceRoot(parent,row)
+while parent(row)~=row
+    row=parent(row);
+end
+root=row;
+end
+
+function filePaths=referenceSourceFilePaths(citsCell,members)
+% Return unique full paths while preserving each filename-directory pairing.
+filePaths=cell(numel(members),1);
+for i=1:numel(members)
+    row=members(i);
+    filePaths{i}=fullfile(citsCell{row,3},citsCell{row,2});
+end
+filePaths=unique(filePaths);
+end
+
+function text=joinReferenceValues(values)
+if isempty(values)
+    text='';
+    return
+end
+text=values{1};
+for i=2:numel(values)
+    text=[text '; ' values{i}]; %#ok<AGROW>
+end
 end
 
 %FScategory:UTIHELP
