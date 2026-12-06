@@ -4272,60 +4272,48 @@ else
     descrlongHTMLwithref=descrlongHTML;
 end
 
-% put a hypertext link to all words which start with http
+% Add hyperlinks to URL text while keeping surrounding punctuation outside
+% the link.
 descrHTTP=descrlongHTMLwithref;
-[IniRefhttp]=regexp(descrHTTP,'[^"]http');
+urlPattern='https?://[^\s<>''"]+';
+[IniRefhttp,FinRefhttp]=regexp(descrHTTP,urlPattern,'start','end');
+descrHTTPwithref='';
+lastCopied=1;
 
-if ~isempty(IniRefhttp)
-    FinRefhttp=zeros(length(IniRefhttp),1);
-    descrHTTPwithref='';
-    for i=1:length(IniRefhttp)
+for i=1:numel(IniRefhttp)
+    urlText=descrHTTP(IniRefhttp(i):FinRefhttp(i));
 
-        descrHTTPsel=descrHTTP(IniRefhttp(i)+1:end);
-        findfirstspace=regexp(descrHTTPsel,'\s','once');
-        if isempty(findfirstspace)
-            FinRefhttp(i)=IniRefhttp(i)+length(descrHTTPsel)+1;
-        else
-            FinRefhttp(i)=IniRefhttp(i)+findfirstspace;
+    % Remove trailing sentence punctuation and unmatched closing delimiters.
+    while ~isempty(urlText)
+        trailingChar=urlText(end);
+        removeTrailingChar=any(trailingChar==['.' ',' ';' '!' '?']);
+        if trailingChar==')' && sum(urlText=='(')<sum(urlText==')')
+            removeTrailingChar=true;
+        elseif trailingChar==']' && sum(urlText=='[')<sum(urlText==']')
+            removeTrailingChar=true;
+        elseif trailingChar=='}' && sum(urlText=='{')<sum(urlText=='}')
+            removeTrailingChar=true;
         end
 
-
-        namehttp=strtrim(descrHTTP(IniRefhttp(i):FinRefhttp(i)-1));
-        % Make sure you do not select string </p> at the end
-        if strcmp(namehttp(end-3:end),'</p>')
-            namehttp=namehttp(1:end-4);
+        if ~removeTrailingChar
+            break
         end
-
-        % If namehttp ends with . or , or / or ] or a combination of
-        % these characters remove them
-        extrasp=0;
-
-        while strcmp(namehttp(end),'.') || strcmp(namehttp(end),',') || strcmp(namehttp(end),'/') || strcmp(namehttp(end),']')
-            namehttp=namehttp(1:end-1);
-            extrasp=extrasp+1;
-        end
-
-        FinRefhttp(i)=IniRefhttp(i)+length(namehttp);
-
-        if i==1 && isscalar(IniRefhttp)
-            descrHTTPwithref=[descrHTTPwithref descrHTTP(1:IniRefhttp(i)-1) ...
-                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'...
-                descrHTTP(FinRefhttp(i)+1:end)];
-        elseif i==1
-            descrHTTPwithref=[descrHTTPwithref descrHTTP(1:IniRefhttp(i)-1) ...
-                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'];
-
-        elseif i==length(IniRefhttp)
-            descrHTTPwithref=[descrHTTPwithref descrHTTP(FinRefhttp(i-1)+1:IniRefhttp(i)-1) ...
-                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'...
-                descrHTTP(FinRefhttp(i)+extrasp:end)];
-        else
-            descrHTTPwithref=[descrHTTPwithref descrlongHTML(FinRefhttp(i-1)+1:IniRefhttp(i)-1) ...
-                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'];
-        end
+        urlText(end)=[];
     end
-else
-    descrHTTPwithref=descrHTTP;
+
+    if isempty(urlText) || IniRefhttp(i)<lastCopied
+        continue
+    end
+
+    descrHTTPwithref=[descrHTTPwithref ...
+        descrHTTP(lastCopied:IniRefhttp(i)-1) ...
+        '<a href="' escapeHTMLAttribute(urlText) '">' ...
+        escapeHTMLText(urlText) '</a>'];
+    lastCopied=IniRefhttp(i)+numel(urlText);
+end
+
+if lastCopied<=numel(descrHTTP)
+    descrHTTPwithref=[descrHTTPwithref descrHTTP(lastCopied:end)];
 end
 end
 
