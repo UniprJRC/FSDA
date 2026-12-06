@@ -1,3 +1,4 @@
+function outHELP=CreateFSDAhelpFiles(varargin)
 %CreateFSDAhelpFiles builds the online FSDA documentation and MATLAB pointers
 %
 % The full HTML documentation is generated only for deployment on the web.
@@ -11,9 +12,58 @@
 % Output:
 %   outHELP: structure containing the included/excluded files, pages with
 %            publishing problems, web page paths, and parsed documentation.
+%            outHELP.ExampleErrors is a two-column cell array containing
+%            function names and example execution error messages.
+%
+% Optional name-value inputs:
+%   'force'       : Force regeneration of Contents.m files. Default false.
+%   'evalCode'    : Run the examples while publishing function pages.
+%                   Default false.
+%   'openBrowser' : Open the alphabetical list, category list, and
+%                   bibliography in the default browser. Default true.
+%
+% Example:
+%   outHELP=CreateFSDAhelpFiles('force',true,'evalCode',true, ...
+%       'openBrowser',false);
 %
 % Copyright 2008-2026.
 % Written by FSDA team
+
+% Parse name-value options.
+optionValues=struct('force',false,'evalCode',false,'openBrowser',true);
+optionNames=fieldnames(optionValues);
+if mod(numel(varargin),2)~=0
+    error('FSDA:CreateFSDAhelpFiles:NameValuePairs', ...
+        'Options must be supplied as name-value pairs.')
+end
+for optionIndex=1:2:numel(varargin)
+    optionName=varargin{optionIndex};
+    if isstring(optionName) && isscalar(optionName)
+        optionName=char(optionName);
+    end
+    if ~ischar(optionName) || size(optionName,1)~=1
+        error('FSDA:CreateFSDAhelpFiles:InvalidOptionName', ...
+            'Option names must be character vectors or scalar strings.')
+    end
+    nameIndex=find(strcmpi(optionName,optionNames),1);
+    if isempty(nameIndex)
+        error('FSDA:CreateFSDAhelpFiles:UnknownOption', ...
+            'Unknown option: %s',optionName)
+    end
+    optionName=optionNames{nameIndex};
+    optionValue=varargin{optionIndex+1};
+    if ~islogical(optionValue) || ~isscalar(optionValue)
+        error('FSDA:CreateFSDAhelpFiles:InvalidOptionValue', ...
+            'Option %s must have a scalar logical value.',optionName)
+    end
+    optionValues.(optionName)=optionValue;
+end
+force=optionValues.force;
+evalCode=optionValues.evalCode;
+openBrowser=optionValues.openBrowser;
+
+originalFolder=pwd;
+directoryCleanup=onCleanup(@() cd(originalFolder));
 
 %% Locate the FSDA root and prepare the file list
 FileName='addFSDA2path';
@@ -31,9 +81,8 @@ InclDir={'graphics' 'regression' 'multivariate' 'clustering' ...
     'combinatorial' 'examples' 'utilities' 'utilities_stat' 'utilities_help'};
 ExclDir={'privateFS' 'datasets'};
 list=findDir(FSDAroot,'InclDir',InclDir,'ExclDir',ExclDir);
-% Crete personalized contents file for main folder of FSDA
-% and required subfolders.
-force=true;
+% Create personalized contents files for the main folder of FSDA and its
+% required subfolders.
 [FilesIncluded,FilesExcluded]=makecontentsfileFS('dirpath',list, ...
     'FilterFileContent','%FScategory:','force',force, ...
     'printOutputCell','Contents.m');
@@ -41,16 +90,28 @@ force=true;
 disp('List of files which have been excluded (with path)')
 disp(FilesExcluded(:,[1 9]))
 
-fsep=filesep;
 localRoot=fullfile(FSDAroot,'helpfiles','FSDA');
-webRoot=fullfile(FSDAroot,'helpfiles','FSDAweb');
+helpFilesRoot=fullfile(FSDAroot,'helpfiles');
+if ~isfolder(helpFilesRoot)
+    error('FSDA:CreateFSDAhelpFiles:MissingHelpFilesRoot', ...
+        'The helpfiles folder was not found: %s',helpFilesRoot)
+end
+webRoot=fullfile(helpFilesRoot,'FSDAweb');
+if isfolder(webRoot)
+    [status,msg]=rmdir(webRoot,'s');
+    if ~status
+        error('FSDA:CreateFSDAhelpFiles:RemoveWebFolder', ...
+            'Could not remove the existing web folder %s: %s',webRoot,msg)
+    end
+end
+[status,msg]=mkdir(webRoot);
+if ~status
+    error('FSDA:CreateFSDAhelpFiles:CreateWebFolder', ...
+        'Could not create web folder %s: %s',webRoot,msg)
+end
 pointerRoot=fullfile(FSDAroot,'helpfiles','pointersHTML');
 
-%% Start a clean web staging folder and copy shared source assets
-if isfolder(webRoot)
-    rmdir(webRoot,'s')
-end
-mkdir(webRoot)
+%% Copy shared source assets into the web output folder
 
 includeSource=fullfile(localRoot,'includesFS');
 if ~isfolder(includeSource)
@@ -78,7 +139,11 @@ for i=1:numel(templateFiles)
         error('FSDA:CreateFSDAhelpFiles:MissingTemplate', ...
             'Required template was not found: %s',source)
     end
-    copyfile(source,webRoot)
+    [status,msg]=copyfile(source,webRoot);
+    if ~status
+        error('FSDA:CreateFSDAhelpFiles:CopyTemplate', ...
+            'Could not copy template %s: %s',source,msg)
+    end
     % Catalog and bibliography pages use these templates. Point them to the
     % same web header and search used by the static pages.
     replaceInFile(fullfile(webRoot,templateFiles{i}), ...
@@ -97,10 +162,6 @@ if isfolder(imageSource)
         error('FSDA:CreateFSDAhelpFiles:CopyImages','%s',msg)
     end
 end
-imageDir=fullfile(webRoot,'images');
-if ~isfolder(imageDir)
-    mkdir(imageDir)
-end
 
 tmpDir=fullfile(webRoot,'tmp');
 if ~isfolder(tmpDir)
@@ -108,37 +169,100 @@ if ~isfolder(tmpDir)
 end
 
 %% Publish function pages for the website only
-cd(fileparts(which('docsearchFS.m')))
+docsearchPath=which('docsearchFS.m');
+if isempty(docsearchPath)
+    error('FSDA:CreateFSDAhelpFiles:DocsearchPath', ...
+        'Could not locate docsearchFS.m on the MATLAB path.')
+end
+cd(fileparts(docsearchPath))
+displayFormat=format;
+displayFormatCleanup=onCleanup(@() format(displayFormat));
 format short
 [FilesWithProblems,OUTweb,FilesIncluded]= ...
-    publishFSallFiles(FilesIncluded,'webhelp',true,'evalCode',false);
+    publishFSallFiles(FilesIncluded, ...
+    'webhelp',true,'evalCode',evalCode,'outputDir',webRoot, ...
+    'imagesDir',imageDir);
+clear displayFormatCleanup
 
+% Report example execution errors, but keep their function pages in the
+% build. publishFS returns the parsed result and records the error in
+% out.laste, so catalogs and MATLAB pointer pages can still be generated.
+ExampleErrors=cell(0,2);
+badLinks=false(0,1);
 if ~isempty(FilesWithProblems)
-    badLinks=cell2mat(FilesWithProblems(:,6));
-    if any(badLinks>0)
-        disp('Files with wrong references to HTML pages')
-        disp(FilesWithProblems(badLinks==1,1))
-        error('FSDA:CreateFSDAhelpFiles:WrongReferences', ...
-            'Some function references do not resolve to an HTML page.')
+    exampleErrorRows=find(~cellfun('isempty',FilesWithProblems(:,5)));
+    for i=1:numel(exampleErrorRows)
+        row=exampleErrorRows(i);
+        errorInfo=FilesWithProblems{row,5};
+        if isa(errorInfo,'MException')
+            errorMessage=errorInfo.message;
+        elseif ischar(errorInfo)
+            errorMessage=errorInfo;
+        elseif isstring(errorInfo)
+            errorMessage=char(errorInfo);
+        else
+            errorMessage='Example execution failed; see FilesWithProblems.';
+        end
+        ExampleErrors(end+1,:)={FilesWithProblems{row,1},errorMessage}; %#ok<AGROW>
     end
-    missingPage=~cellfun('isempty',FilesWithProblems(:,5));
-    if any(missingPage)
-        disp('Files whose web HTML pages could not be created')
-        disp(FilesWithProblems(missingPage,1))
-        error('FSDA:CreateFSDAhelpFiles:MissingWebPages', ...
-            'Some function pages could not be generated.')
+
+    if ~isempty(ExampleErrors)
+        disp('Example execution errors (the build will continue):')
+        disp(ExampleErrors)
+    end
+
+    parseFailed=cellfun(@(x) (ischar(x) && strcmp(x,'Not Parsed')) || ...
+        (isstring(x) && isscalar(x) && strcmp(x,"Not Parsed")), ...
+        FilesWithProblems(:,3));
+    if any(parseFailed)
+        disp('Functions that publishFS could not parse:')
+        disp(FilesWithProblems(parseFailed,1))
+    end
+
+    badLinks=cellfun(@(x) (isnumeric(x) || islogical(x)) && ...
+        ~isempty(x) && any(x(:)>0),FilesWithProblems(:,6));
+    if any(badLinks)
+        disp('Functions with references that do not resolve to HTML pages:')
+        disp(FilesWithProblems(badLinks,1))
     end
 end
 
-%% Generate the web catalogs and bibliography
-fileCate=publishFunctionCate(FilesIncluded,'webhelp',true);
-% open output file in web browser
-outputOFHtmlHelpFile=[FSDAroot fsep 'helpfiles' fsep 'FSDAweb' fsep 'function-cate.html'];
-web(outputOFHtmlHelpFile,'-browser');
+% Check page generation separately from example execution. A pointer must
+% not be created when publishFS returned no result or the HTML page is absent.
+noPublishResult=cellfun('isempty',OUTweb);
+pagePaths=cell(size(FilesIncluded,1),1);
+for i=1:size(FilesIncluded,1)
+    pageName=char(FilesIncluded{i,6});
+    pagePaths{i}=fullfile(webRoot,[pageName '.html']);
+end
+missingHTML=~cellfun(@isfile,pagePaths);
 
+if any(noPublishResult)
+    disp('Functions for which publishFS returned no parsed output:')
+    disp(FilesIncluded(noPublishResult,6))
+end
+if any(missingHTML)
+    disp('Function HTML pages that were not created:')
+    disp(FilesIncluded(missingHTML,6))
+end
+
+if any(badLinks)
+    error('FSDA:CreateFSDAhelpFiles:WrongReferences', ...
+        'Some function references do not resolve to an HTML page.')
+end
+if any(noPublishResult) || any(missingHTML)
+    error('FSDA:CreateFSDAhelpFiles:MissingWebPages', ...
+        'Some function pages are unavailable; pointer files were not created.')
+end
+
+%% Generate the web catalogs and bibliography
+
+fileCate=publishFunctionCate(FilesIncluded,'webhelp',true, ...
+    'outputDir',webRoot);
 fileAlpha=publishFunctionAlpha(FilesIncluded,'CreateTxtFile',true, ...
-    'webhelp',true);
-[fileBiblio,Cits]=publishBibliography(FilesIncluded,OUTweb,'webhelp',true);
+    'webhelp',true,'outputDir',webRoot);
+[fileBiblio,Cits]=publishBibliography(FilesIncluded,OUTweb, ...
+    'webhelp',true,'outputDir',webRoot);
 
 % Templates are build inputs, not pages for deployment or search.
 for i=1:numel(templateFiles)
@@ -190,7 +314,11 @@ for i=1:numel(extFiles)
         error('FSDA:CreateFSDAhelpFiles:MissingExternalFile', ...
             'Required website file was not found: %s',source)
     end
-    copyfile(source,webRoot)
+    [status,msg]=copyfile(source,webRoot);
+    if ~status
+        error('FSDA:CreateFSDAhelpFiles:CopyExternalFile', ...
+            'Could not copy website file %s: %s',source,msg)
+    end
 end
 
 %% Build the shared client-side index and HTTPS sitemap
@@ -206,7 +334,7 @@ if fid<0
 end
 sitemapCleaner=onCleanup(@() fclose(fid));
 fprintf(fid,'<?xml version="1.0" encoding="UTF-8"?>\n');
-fprintf(fid,['<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n']);
+fprintf(fid,'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n');
 baseURL='https://rosa.unipr.it/FSDA/';
 for i=1:numel(htmlPages)
     loc=xmlEscape([baseURL htmlPages(i).name]);
@@ -253,6 +381,7 @@ outHELP=struct;
 outHELP.FilesIncluded=FilesIncluded;
 outHELP.FilesExcluded=FilesExcluded;
 outHELP.FilesWithProblems=FilesWithProblems;
+outHELP.ExampleErrors=ExampleErrors;
 outHELP.fileAlpha=fileAlpha;
 outHELP.fileCate=fileCate;
 outHELP.fileBiblio=fileBiblio;
@@ -268,149 +397,20 @@ outHELP.Sitemap=sitemapFile;
 
 fprintf('Online documentation build is ready in %s\n',webRoot)
 fprintf('The MATLAB release includes pointer files in %s\n',pointerRoot)
-
-
-function configureFSDAWebSearchAssets(includeDir)
-% Replace Google Custom Search with the shared FSDA client-side search.
-headJSFile=fullfile(includeDir,'headJSweb.js');
-engineJSFile=fullfile(includeDir,'engineweb.js');
-searchJSFile=fullfile(includeDir,'fsdasearch.js');
-requiredFiles={headJSFile,engineJSFile,searchJSFile};
-for i=1:numel(requiredFiles)
-    if ~isfile(requiredFiles{i})
-        error('FSDA:CreateFSDAhelpFiles:MissingSearchAsset', ...
-            'Required FSDA search asset was not found: %s',requiredFiles{i})
+if openBrowser
+    previewPages={outHELP.WebFiles.functionAlpha, ...
+        outHELP.WebFiles.functionCate,outHELP.WebFiles.bibliography};
+    for i=1:numel(previewPages)
+        try
+            web(previewPages{i},'-browser')
+        catch ME
+            warning('FSDA:CreateFSDAhelpFiles:BrowserPreview', ...
+                'Could not open preview page %s: %s',previewPages{i},ME.message)
+        end
     end
 end
-
-% Replace the external Google CSE loader in the web header.
-headJS=fileread(headJSFile);
-googlePosition=regexp(headJS,'cse\.google\.com/cse\.js','start','once');
-if ~isempty(googlePosition)
-    scriptStarts=regexp(headJS, ...
-        'headJS\s*=\s*headJS\s*\+\s*"<script>";','start');
-    scriptStarts=scriptStarts(scriptStarts<googlePosition);
-    scriptEndRelative=regexp(headJS(googlePosition:end), ...
-        'headJS\s*=\s*headJS\s*\+\s*"</script>";','end','once');
-    if isempty(scriptStarts) || isempty(scriptEndRelative)
-        error('FSDA:CreateFSDAhelpFiles:SearchHeaderFormat', ...
-            'Could not locate the Google search block in %s.',headJSFile)
-    end
-    scriptStart=scriptStarts(end);
-    scriptEnd=googlePosition+scriptEndRelative-1;
-    searchScripts=sprintf([ ...
-        'headJS=headJS + "<script src=''includesFS/fsdasearch_index.js''></script>";' newline ...
-        'headJS=headJS + "<script src=''includesFS/fsdasearch.js''></script>";']);
-    headJS=[headJS(1:scriptStart-1) searchScripts headJS(scriptEnd+1:end)];
-    writeTextFileUTF8(headJSFile,headJS)
-elseif isempty(strfind(headJS,'includesFS/fsdasearch.js')) || ...
-        isempty(strfind(headJS,'includesFS/fsdasearch_index.js'))
-    error('FSDA:CreateFSDAhelpFiles:SearchHeaderFormat', ...
-        'The web header contains neither Google CSE nor the FSDA search scripts: %s',headJSFile)
+clear directoryCleanup
+if nargout==0
+    assignin('caller','outHELP',outHELP)
 end
-
-% Replace the Google search widget in the header generated by engineweb.js.
-engineJS=fileread(engineJSFile);
-googleWidget='<gcse:search></gcse:search>';
-fsdaWidget='<div class=''fsda-search''></div>';
-if ~isempty(strfind(engineJS,googleWidget))
-    engineJS=strrep(engineJS,googleWidget,fsdaWidget);
-    writeTextFileUTF8(engineJSFile,engineJS)
-elseif isempty(strfind(engineJS,'fsda-search'))
-    error('FSDA:CreateFSDAhelpFiles:SearchHeaderFormat', ...
-        'The web header contains neither the Google widget nor the FSDA search container: %s',engineJSFile)
-end
-end
-
-function FilesNotFound=copyStaticPagesForFSDAweb(pageNames,localRoot,webRoot)
-FilesNotFound=cell(0,1);
-for i=1:numel(pageNames)
-    source=fullfile(localRoot,pageNames{i});
-    target=fullfile(webRoot,pageNames{i});
-    if ~isfile(source)
-        FilesNotFound{end+1,1}=pageNames{i}; %#ok<AGROW>
-        continue
-    end
-    [status,msg]=copyfile(source,target);
-    if ~status
-        error('FSDA:CreateFSDAhelpFiles:CopyStaticPage', ...
-            'Could not copy static page %s: %s',source,msg)
-    end
-    replaceInFile(target,'includesFS/headJS.js','includesFS/headJSweb.js');
-end
-end
-
-function writeTextFileUTF8(filePath,textIn)
-fid=fopen(filePath,'w','n','UTF-8');
-if fid<0
-    error('FSDA:CreateFSDAhelpFiles:SearchAssetWrite', ...
-        'Could not update FSDA search asset: %s',filePath)
-end
-cleaner=onCleanup(@() fclose(fid));
-fprintf(fid,'%s',textIn);
-clear cleaner
-end
-
-function deleteTemporaryFile(filePath)
-if isfile(filePath)
-    delete(filePath)
-end
-end
-
-function s=xmlEscape(s)
-s=strrep(s,'&','&amp;');
-s=strrep(s,'<','&lt;');
-s=strrep(s,'>','&gt;');
-s=strrep(s,'"','&quot;');
-s=strrep(s,'''','&apos;');
-end
-
-function replaceInFile(filePath,oldText,newText)
-textIn=fileread(filePath);
-if isempty(strfind(textIn,oldText))
-    error('FSDA:CreateFSDAhelpFiles:TemplateHeader', ...
-        'Expected header reference was not found in %s.',filePath)
-end
-textIn=strrep(textIn,oldText,newText);
-fid=fopen(filePath,'w','n','UTF-8');
-if fid<0
-    error('FSDA:CreateFSDAhelpFiles:TemplateWrite', ...
-        'Could not update template %s.',filePath)
-end
-cleaner=onCleanup(@() fclose(fid));
-fprintf(fid,'%s',textIn);
-clear cleaner
-end
-
-function copyStandaloneHTMLWithSearch(source,target)
-if ~isfile(source)
-    error('FSDA:CreateFSDAhelpFiles:MissingStaticPage', ...
-        'Static page was not found: %s',source)
-end
-page=fileread(source);
-headEnd=regexp(page,'</head\s*>','start','once','ignorecase');
-bodyTag=regexp(page,'<body[^>]*>','match','once','ignorecase');
-if isempty(headEnd) || isempty(bodyTag)
-    error('FSDA:CreateFSDAhelpFiles:StaticPageMarkup', ...
-        'Expected head and body tags in static page %s.',source)
-end
-scripts=sprintf([ ...
-    '\n<script src="includesFS/fsdasearch_index.js"></script>' ...
-    '\n<script src="includesFS/fsdasearch.js"></script>\n']);
-page=[page(1:headEnd-1) scripts page(headEnd:end)];
-bodyMatch=regexp(page,'<body[^>]*>','match','once','ignorecase');
-bodyStart=regexp(page,'<body[^>]*>','start','once','ignorecase');
-bodyInsert=bodyStart+length(bodyMatch);
-searchBox=sprintf(['\n<div style="font-family:Arial,Helvetica,sans-serif;' ...
-    ' text-align:right; margin:8px;">' ...
-    '<div class="fsda-search"></div></div>\n']);
-page=[page(1:bodyInsert) searchBox page(bodyInsert+1:end)];
-fid=fopen(target,'w','n','UTF-8');
-if fid<0
-    error('FSDA:CreateFSDAhelpFiles:StaticPageWrite', ...
-        'Could not write static page %s.',target)
-end
-cleaner=onCleanup(@() fclose(fid));
-fprintf(fid,'%s',page);
-clear cleaner
 end
