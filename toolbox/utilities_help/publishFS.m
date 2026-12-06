@@ -1007,12 +1007,10 @@ for i=1:length(ini)
         % posPercentageSigns=regexp(descradd,'%');
         % descradd(posPercentageSigns)=[];
 
-        posPercentageSigns=regexp(descradd,'\n%');
-        descradd(posPercentageSigns+1)=[];
-        % Remove First character % if remained
-        if ~isempty(descradd) && strcmp(descradd(1),'%')
-            descradd=descradd(2:end);
-        end
+        % Remove MATLAB comment markers after CR or LF line endings.
+        % Remove repeated markers too, as in blank %% comment lines.
+        descradd=regexprep(descradd,'(?<=[\r\n])[ \t]*%+','');
+        descradd=regexprep(descradd,'^[ \t]*%+','');
 
         % descradd=strtrim(descradd);
         listOptArgs{ij-1,4}=[listOptArgs{ij-1,4} descradd];
@@ -1033,8 +1031,9 @@ for i=1:length(ini)
         % descrtosplit(posPercentageSigns)=[];
 
 
-        posPercentageSigns=regexp(descrtosplit,'\n%');
-        descrtosplit(posPercentageSigns+1)=[];
+        % Remove comment markers after either CR, LF, or CRLF line endings.
+        % Repeated markers are removed without touching inline percent signs.
+        descrtosplit=regexprep(descrtosplit,'(?<=[\r\n])[ \t]*%+','');
 
         [inifullstops]=regexp(descrtosplit,'\.');
         if isempty(inifullstops)
