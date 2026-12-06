@@ -478,3 +478,4 @@ out.npatterns   = nPatterns;
 out.patternInfo = patternInfo;
 
 end
+%FScategory:MULT-MissingData
