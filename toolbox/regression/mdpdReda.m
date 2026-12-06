@@ -168,10 +168,12 @@ function [out] = mdpdReda(y, X, varargin)
 %   Basu, A., Harris, I.R., Hjort, N.L. and Jones, M.C., (1998), Robust and
 %   efficient estimation by minimizing a density power divergence,
 %   "Biometrika", Vol. 85, pp. 549-559.
+%
 %   Durio,A.,Isaia,E.D.(2003), A parametric regression model by minimum L2
 %   criterion: a study on hydrocarbon pollution of electrical transformers,
 %   "Developments in Applied Statistics, Metodoloski Zvezki", Vol. 19, pp.
 %   69-83.
+%
 %   Durio A., Isaia E.D. (2011), The Minimum Density Power Divergence
 %   Approach in Building Robust Regression Models, "Informatica", Vol. 22,
 %   pp. 43-56.
