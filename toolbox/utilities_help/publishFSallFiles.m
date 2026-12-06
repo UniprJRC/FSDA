@@ -15,7 +15,7 @@ function [FilesWithProblems,OUT,InputCell]=publishFSallFiles(InputCell,varargin)
 %             be automatically included into the HTML output file. The
 %             images will be save in subfolder images_help of the
 %             outputDir. The default value of evalCode is true.
-%             Example - 'evalCode','false'
+%             Example - 'evalCode',false
 %             Data Types - Boolean
 %
 % write2file: Option to write HTML file. Logical. Option which specifies
@@ -56,17 +56,16 @@ function [FilesWithProblems,OUT,InputCell]=publishFSallFiles(InputCell,varargin)
 %             Example - 'imagesDir','C:'
 %             Data Types - string
 %
-% webhelp :   Option to create web page version of local html help file. Logical.
-%             This option substitutes the MATLAB search form component with 
-%             a Google local search form, enabling Google to create an index
-%             of online documentation help.
-%             In this case 'outputDir' and 'imagesDir' should be different
-%             from  those previously used wiht option webhelp=false to 
-%             avoid overwriting local help files with WEB help files.
+% webhelp :   Option to create the website version of each HTML help file.
+%             Logical. This selects the web header and web output paths.
+%             The shared FSDA search assets and index are prepared by the
+%             website build routine, not by this function.
+%             Use 'outputDir' and 'imagesDir' different from the local-help
+%             folders to avoid overwriting local help files.
 %             Default values for 'outputDir' and 'imagesDir' are these namepairs: 
 %             'outputDir','(FSDA root) filesep helpfiles filesep FSDAweb'
 %             'imagesDir','(FSDA root) filesep helpfiles filesep FSDAweb filesep images'
-%             It is worth noting that setting up folders different form default
+%             It is worth noting that setting up folders different from default
 %             values, implies that the user should manually create the path.
 %             The default value of webhelp is false.
 %             Example - 'webhelp',true
@@ -111,10 +110,16 @@ function [FilesWithProblems,OUT,InputCell]=publishFSallFiles(InputCell,varargin)
 %                        size(InputCell,1). OUT{i} contains the output of
 %                        the application of routine publishFS to i-th file
 %
-%       InputCell     :  What is given is InputCell is also shown in the
-%                        output. This is done because workspace is cleared
-%                        and InputCell is lost if it is not an output
-%                        argument
+%       InputCell     :  The input list is returned unchanged for
+%                        backward compatibility.
+%
+% Workspace behavior:
+%       If evalCode is true, publishFS may execute examples that clear or
+%       create variables in the base workspace. This function preserves the
+%       values and names of variables that existed before publishing and
+%       removes variables created by the examples, including if publishing
+%       terminates with an error. MATLAB handle objects are preserved by
+%       reference; changes to their internal state cannot be undone.
 %
 % Copyright 2008-2025.
 % Written by FSDA team
@@ -209,6 +214,26 @@ if nargin>1
     ErrWrngSeeAlso=options.ErrWrngSeeAlso;
     msg=options.msg;
 end 
+
+% Examples are evaluated in the base workspace by publishFS. Preserve that
+% workspace for every caller of publishFSallFiles, including when a called
+% example uses CLEAR. The onCleanup object also restores it if an error exits
+% this function before the loop completes.
+if evalCode
+    originalNames=evalin('base','who');
+    originalValues=cell(size(originalNames));
+    for k=1:numel(originalNames)
+        try
+            originalValues{k}=evalin('base',originalNames{k});
+        catch ME
+            error('FSDA:publishFSallFiles:WorkspaceSnapshot', ...
+                'Could not preserve base-workspace variable %s: %s', ...
+                originalNames{k},ME.message)
+        end
+    end
+    workspaceCleanup=onCleanup(@() ...
+        restoreFSDAWorkspace(originalNames,originalValues));
+end
     
 if msg==false
     Display='none';
@@ -266,4 +291,7 @@ for i=1:nfiles
     end
 end
 FilesWithProblems=FilesWithProblems(1:ij-1,:);
+if evalCode
+    clear workspaceCleanup
+end
 end
