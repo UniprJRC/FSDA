@@ -25,7 +25,7 @@ list = findDir(FSDAroot,'InclDir',InclDir,'ExclDir',ExclDir);
 force=false;
 warning('off')
 [FilesIncluded,FilesExcluded]=makecontentsfileFS('dirpath',list,'FilterFileContent','%FScategory:','force',force,'printOutputCell','Contents.m');
-[filesWithProblems,OUT]=publishFSallFiles(FilesIncluded, 'evalCode','false',...
+[filesWithProblems,OUT]=publishFSallFiles(FilesIncluded, 'evalCode', false, ...
     'write2file',false,'ErrWrngSeeAlso',false,'msg',false);
 FilesIncludedAll= FilesIncluded;
 warning('on')
