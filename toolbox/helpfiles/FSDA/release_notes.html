@@ -3,7 +3,7 @@
 
 <head>
 <meta content="text/html; charset=iso-8859-1" http-equiv="content-type">
-<script src="includesFS/headJS.js" type="text/javascript">
+<script src="includesFS/headJSweb.js" type="text/javascript">
  </script>
 <!--headJS loads all required javascripts-->
 <script type="text/javascript">
@@ -152,6 +152,9 @@ document.write(divsbefore);</script>
 			FSDA-BRIDGE AND STUDENT CONTRIBUTIONS<br>
 			The companion <a href="https://github.com/UniprJRC/FSDA-bridge">FSDA-bridge</a> project provides Python, R and Julia interfaces for calling FSDA routines through the MATLAB Engine API. The student contributors listed in the <a href="https://github.com/UniprJRC/FSDA-bridge/issues/3">project briefing</a>.<br><br>
 			We also acknowledge the supervision of Dave Foti and Bo Li of MathWorks, USA.<br><br>
+			ONLINE DOCUMENTATION AND BIBLIOGRAPHY<br>
+			The web version of FSDA documentation now uses a dedicated search engine instead of Google. Its shared index supports searches across function and static pages. The build produces web-ready pages, shared search assets and an HTTPS sitemap. The FSDA release contains MATLAB Help pointer pages that redirect local Help searches to the corresponding online pages; <code>builddocsearchdb</code> can index these pointers. Batch publishing reuses a cached MATLAB help inventory to speed up full builds.<br><br>
+			The bibliography output consolidates high-confidence duplicate references and reports uncertain matches separately, with source-file details and clickable links in the MATLAB Command Window. Each reference has an expandable <code>Cited in N functions</code> list with direct links to the citing function pages, anchored at their References sections. See the generated <a href="https://rosa.unipr.it/FSDA/bibliography.html">bibliography.html</a> to view the result, or the <a href="https://rosa.unipr.it/FSDA/publishBibliography.html">publishBibliography.html</a> page for details of the generating function.<br><br>
 			DATASETS<br>
 			New datasets include champagne, fst23ER, batchA4, kilowatt, PolishBankruptcy1Y and newsgroup20.<br></td>
 			<td class="auto-style1" style="vertical-align: top; width: 14%;">
@@ -159,7 +162,7 @@ document.write(divsbefore);</script>
 			For MATLAB R2026b, compatibility of <a href="http://rosa.unipr.it/FSDA/tuna.html">tuna</a> was improved.<br><br>
 			BUG FIXES AND COMPATIBILITY<br>
 			Removed Java/JVM dependencies from the help-generation workflow, including <code>publishFS</code>, <code>publishFSallFiles</code> and <code>makecontentsfileFS</code>, addressing the limitation reported for MATLAB 2026a prereleases. The helper <code>setToolboxStartEnd</code> was also made Java-independent.<br><br>
-			Additional safeguards and numerical checks were added for FSMmmd and singular subsets; MCD singularity tolerances and error messages were improved. Fixed spmplot toolbar behavior and personalized data tips.<br><br>GRAPHICS BUG FIXES<br>Fixed the legend behavior in <a href="http://rosa.unipr.it/FSDA/scatterboxplot.html">scatterboxplot</a>, including toggling the associated groups and outlier markers.</td>
+			Additional safeguards and numerical checks were added for FSMmmd and singular subsets; MCD singularity tolerances and error messages were improved. Fixed spmplot toolbar behavior and personalized data tips.<br><br>DOCUMENTATION BUG FIXES<br>Fixed malformed Name-Value HTML that could freeze navigation between page sections. Formulae in optional-argument descriptions now render correctly, and parsing of reference page ranges and external MATLAB documentation links was improved.<br><br>GRAPHICS BUG FIXES<br>Fixed the legend behavior in <a href="http://rosa.unipr.it/FSDA/scatterboxplot.html">scatterboxplot</a>, including toggling the associated groups and outlier markers.</td>
 		</tr>
 		<tr>
 			<td style="vertical-align: top; height: 669px; width: 61px;">
