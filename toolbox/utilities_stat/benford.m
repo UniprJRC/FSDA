@@ -206,7 +206,6 @@ function out = benford(x, varargin)
 % Tests = "mantissa" (tests on the mantissa m = frac(log10(x)), uniform on
 % [0,1) under the Benford hypothesis)
 %
-%   arc test (Rayleigh test of uniformity on the circle):
 %    Alexander, J.C. (2009). Remarks on the use of Benford's Law. Working
 %    Paper, Case Western Reserve University. SSRN 1505147.
 %    doi:10.2139/ssrn.1505147
@@ -240,6 +239,7 @@ function out = benford(x, varargin)
 %
 %   d* test (Euclidean distance on the first-digit distribution,
 %   normalised by its maximum):
+%
 %    Tam Cho, W.K. and Gaines, B.J. (2007). Breaking the (Benford) law:
 %    statistical fraud detection in campaign finance. The American
 %    Statistician, 61(3), 218-223. doi:10.1198/000313007X223496
@@ -250,6 +250,7 @@ function out = benford(x, varargin)
 %
 %   Finite-sample corrections used for the asymptotic p-values of the KS,
 %   Kuiper and Watson U2 tests:
+%
 %    Stephens, M.A. (1970). Use of the Kolmogorov-Smirnov, Cramer-von
 %    Mises and related statistics without extensive tables. Journal of
 %    the Royal Statistical Society, Series B, 32(1), 115-122.
@@ -287,48 +288,6 @@ function out = benford(x, varargin)
 % Digit extraction, duplication diagnostics and plots implement no
 % specific published procedure.
 %
-% Internal dependencies:
-%
-%   Digit extraction:
-%       ExtractDigits
-%       ExtractDigitsAC
-%       ExtractDigitsStr
-%       ExtractMantissa
-%
-%   Statistical distributions and tests:
-%       benfordProbabilities
-%       Chi2onDigitDistrib
-%       benfordPatternSupport
-%       MarginalDistrib
-%       SubHypotheses
-%       TwoStageTestCV
-%       mantissa_tests
-%       mc_pvalue
-%
-%   Kuiper and Benford-savvy tests, lacunary test:
-%       kolmogorov_pvalue
-%       kuiper_pvalue
-%       chi2_upper
-%       upper_tail_p
-%       savvy_cdf
-%       savvy_null
-%       savvy_tests
-%       lacunary_tests
-%
-%   Auxiliary tools:
-%       normalizeTextList
-%       countDigits
-%       duplication_tests
-%
-%   Plotting (separate file):
-%       benfordplot
-%
-%   External non-basic MATLAB dependencies:
-%       mnrnd
-%       combnk
-%       chi2cdf
-%       prctile
-%       uniquetol
 %
 % Acknowledgements:
 %
