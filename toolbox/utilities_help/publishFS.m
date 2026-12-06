@@ -4197,6 +4197,9 @@ newlinewithColon=regexp(descrlong,'(?<=^\sin):\s*\r');
 newlinewithColon1=regexp(descrlong, ...
     '[.;:][ \t]*(?:\r\n|\n|\r)(?:[ \t]*(?:\r\n|\n|\r))*', ...
     'start');
+% Apply the same exceptions to this broader line-ending detector. In
+% particular, the period in "pp." must not split a reference across lines.
+newlinewithColon1=setdiff(newlinewithColon1,exceptions);
 
 % [.;:]                   % full stop or semicolon or colon
 % note that inside a character class [...], the dot . loses its special
