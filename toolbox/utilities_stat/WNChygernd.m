@@ -33,12 +33,12 @@ function r = WNChygernd(M,K,n,odds,   mm,nn,oo)
 %               Data Types - double
 %       accuracy : accuracy of the calculations. Scalar. The default value
 %                  of accuracy is 1e-10.
-%                  Data Types - single|double
 %                  Example - 1e-06
+%                  Data Types - single|double
 %
 % Output:
 %
-%         r    : Random numnbers. Array of random numbers from the
+%         r    : Random numbers. Array of random numbers from the
 %                Wallenius non central hypergeometric distribution.
 %                The size of rr is determined by the optional input
 %                parameters mm, nn, oo.
