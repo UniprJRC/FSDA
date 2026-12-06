@@ -194,6 +194,7 @@ for i=1:nfiles
             
             Exi=regexprep(Exi,'&lt;','<');
             Exi=regexprep(Exi,'&gt;','>');
+            Exi=strrep(Exi,'&amp;','&');
             close all
             % if iEx==1
             %     %Exif=[Exi,newline,'close all',newline 'save tempfileWS'];
