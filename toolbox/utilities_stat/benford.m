@@ -159,134 +159,142 @@ function out = benford(x, varargin)
 %                             the digit extraction (option CheckExtraction).
 %             out.figures   = handles of the figures drawn by benfordplot.
 %
+%
+% More About:
+%
+% The references below cover general background on Benford's law and the
+% methods implemented in benford.
+%
+% Digit-count tests
+%
+% The chi-square test compares observed and expected digit counts. Pearson
+% (1900) provides the general goodness-of-fit test, while Nigrini (2012)
+% discusses its use with Benford digit counts and the MAD conformity ranges.
+% The two-stage test combines the MAD conformity ranges with chi-square
+% testing, following Barabesi et al. (2018) and Cerioli et al. (2019).
+%
+% Mantissa tests
+%
+% The mean, variance and joint tests are normal tests for the sample mean
+% and variance of the mantissa, with null values 1/2 and 1/12. They follow
+% the conformity-testing approach of Cerqueti and Lupi (2021). The
+% Kolmogorov-Smirnov, Watson U2 and Kuiper tests assess uniformity of the
+% mantissa on [0,1). Stephens (1970) gives finite-sample corrections for
+% the asymptotic p-values of these tests. The d* statistic is the
+% first-digit Euclidean distance normalized by its maximum; see Tam Cho
+% and Gaines (2007) and Morrow (2014).
+%
+% Benford-savvy tests
+%
+% The savvy tests target adversarial manipulation that preserves the
+% first-digit Benford distribution. KS2 and KU2 are the Kolmogorov-Smirnov
+% and Kuiper statistics applied to the fractional part of the significand.
+% Q1 is the Pearson statistic, Q2 is the Hotelling statistic, and Q_Delta
+% compares them. The sum-invariance characterization and Q2 are discussed
+% by Barabesi et al. (2022); the combined tests G_KS and G_KU are described
+% by Barabesi et al. (2026). An earlier preprint version appeared as
+% "Robust inference under Benford's law" (arXiv:2507.08650, 2025).
+%
+% Lacunary test
+%
+% The single-observation test applies lacunary harmonics to the mantissa
+% truncated to LacunaryM digits. Its chi-square null calibration relies
+% on the lacunary central limit theorem of Salem and Zygmund (1947); see
+% Ferrari (2026) for the test.
+%
+% Digit extraction, duplication diagnostics and plots implement no
+% specific published procedure.
+%
 % See also: benfordplot
 %
 % References:
 %
-% The references are grouped by the test (or option) they refer to.
+%    Alexander, J.C. (2009), Remarks on the use of Benford's Law, Working
+%    Paper, Case Western Reserve University, SSRN 1505147,
+%    https://doi.org/10.2139/ssrn.1505147
 %
-% Benford's law, general background
+%    Barabesi, L., Cerasa, A., Cerioli, A. and Perrotta, D. (2018),
+%    Goodness-of-fit testing for the Newcomb-Benford law with application
+%    to the detection of customs fraud, "Journal of Business and Economic
+%    Statistics", Vol. 36, pp. 346-358,
+%    https://doi.org/10.1080/07350015.2016.1172014
 %
-%    Benford, F. (1938). The law of anomalous numbers. Proceedings of the
-%    American Philosophical Society, 78(4), 551-572.
+%    Barabesi, L., Cerasa, A., Cerioli, A. and Perrotta, D. (2022), On
+%    characterizations and tests of Benford's law, "Journal of the American
+%    Statistical Association", Vol. 117, pp. 1887-1903,
+%    https://doi.org/10.1080/01621459.2021.1891927
 %
-%    Berger, A. and Hill, T.P. (2015). An Introduction to Benford's Law.
+%    Barabesi, L., Cerioli, A. and Di Marzio, M. (2023), Statistical models
+%    and the Benford hypothesis: a unified framework, "TEST", Vol. 32,
+%    pp. 1479-1507, https://doi.org/10.1007/s11749-023-00881-y
+%
+%    Barabesi, L., Cerioli, A., Cerasa, A. and Perrotta, D. (2026),
+%    Statistical Detection of Adversarial Compliance With Benford's Law,
+%    "Statistical Analysis and Data Mining", Vol. 19,
+%    https://doi.org/10.1002/sam.70081
+%
+%    Benford, F. (1938), The law of anomalous numbers, "Proceedings of the
+%    American Philosophical Society", Vol. 78, pp. 551-572.
+%
+%    Berger, A. and Hill, T.P. (2015), "An Introduction to Benford's Law",
 %    Princeton University Press, Princeton, NJ.
 %
-%    Nigrini, M.J. (2012). Benford's Law: Applications for Forensic
-%    Accounting, Auditing, and Fraud Detection. Wiley, Hoboken, NJ.
-%
-%    Barabesi, L., Cerioli, A. and Di Marzio, M. (2023). Statistical models
-%    and the Benford hypothesis: a unified framework. TEST, 32, 1479-1507.
-%    doi:10.1007/s11749-023-00881-y
-%
-% Tests = "chi2" (chi-square test on first, second and first-two digits)
-%
-%    Pearson, K. (1900). On the criterion that a given system of
-%    deviations from the probable in the case of a correlated system of
-%    variables is such that it can be reasonably supposed to have arisen
-%    from random sampling. Philosophical Magazine, Series 5, 50(302),
-%    157-175.
-%
-%    Nigrini, M.J. (2012), see above (use of the chi-square statistic on
-%    the digit counts, and of the MAD conformity ranges).
-%
-% Tests = "twostage" (two-stage test based on MAD and chi2)
-%
-%    Barabesi, L., Cerasa, A., Cerioli, A. and Perrotta, D. (2018).
-%    Goodness-of-fit testing for the Newcomb-Benford law with application
-%    to the detection of customs fraud. Journal of Business and Economic
-%    Statistics, 36(2), 346-358. doi:10.1080/07350015.2016.1172014
-%
 %    Cerioli, A., Barabesi, L., Cerasa, A., Menegatti, M. and Perrotta, D.
-%    (2019). Newcomb-Benford law and the detection of frauds in
-%    international trade. Proceedings of the National Academy of Sciences
-%    of the USA, 116(1), 106-115. doi:10.1073/pnas.1806617115
+%    (2019), Newcomb-Benford law and the detection of frauds in
+%    international trade, "Proceedings of the National Academy of Sciences
+%    of the USA", Vol. 116, pp. 106-115,
+%    https://doi.org/10.1073/pnas.1806617115
 %
-% Tests = "mantissa" (tests on the mantissa m = frac(log10(x)), uniform on
-% [0,1) under the Benford hypothesis)
+%    Cerqueti, R. and Lupi, C. (2021), Some new tests of conformity with
+%    Benford's law, "Stats", Vol. 4, pp. 745-761,
+%    https://doi.org/10.3390/stats4030044
 %
-%    Alexander, J.C. (2009). Remarks on the use of Benford's Law. Working
-%    Paper, Case Western Reserve University. SSRN 1505147.
-%    doi:10.2139/ssrn.1505147
+%    Ferrari, D. (2026), Single-Observation Uniformity Testing under
+%    Increasing Precision via Lacunary Harmonics, arXiv:2604.27772.
 %
-%    Rayleigh, Lord (1919). On the problem of random vibrations, and of
-%    random flights in one, two, or three dimensions. Philosophical
-%    Magazine, Series 6, 37(220), 321-347.
+%    Kolmogorov, A.N. (1933), Sulla determinazione empirica di una legge
+%    di distribuzione, "Giornale dell'Istituto Italiano degli Attuari",
+%    Vol. 4, pp. 83-91.
 %
-%    Mardia, K.V. and Jupp, P.E. (2000). Directional Statistics. Wiley,
+%    Kuiper, N.H. (1960), Tests concerning random points on a circle,
+%    "Proceedings of the Koninklijke Nederlandse Akademie van Wetenschappen,
+%    Series A", Vol. 63, pp. 38-47.
+%
+%    Mardia, K.V. and Jupp, P.E. (2000), "Directional Statistics", Wiley,
 %    Chichester.
 %
-%   mean, variance and joint (mean and variance) tests: normal tests on
-%   the sample mean and variance of the mantissa (null values 1/2 and
-%   1/12), in the spirit of the digit-based conformity tests of
-%    Cerqueti, R. and Lupi, C. (2021). Some new tests of conformity with
-%    Benford's law. Stats, 4(3), 745-761. doi:10.3390/stats4030044
-%
-%   Kolmogorov-Smirnov test:
-%    Kolmogorov, A.N. (1933). Sulla determinazione empirica di una legge
-%    di distribuzione. Giornale dell'Istituto Italiano degli Attuari, 4,
-%    83-91.
-%
-%   Watson U2 test:
-%    Watson, G.S. (1961). Goodness-of-fit tests on a circle. Biometrika,
-%    48(1/2), 109-114.
-%
-%   Kuiper test:
-%    Kuiper, N.H. (1960). Tests concerning random points on a circle.
-%    Proceedings of the Koninklijke Nederlandse Akademie van
-%    Wetenschappen, Series A, 63, 38-47.
-%
-%   d* test (Euclidean distance on the first-digit distribution,
-%   normalised by its maximum):
-%
-%    Tam Cho, W.K. and Gaines, B.J. (2007). Breaking the (Benford) law:
-%    statistical fraud detection in campaign finance. The American
-%    Statistician, 61(3), 218-223. doi:10.1198/000313007X223496
-%
-%    Morrow, J. (2014). Benford's law, families of distributions and a
-%    test basis. CEP Discussion Paper No. 1291, Centre for Economic
+%    Morrow, J. (2014), Benford's law, families of distributions and a
+%    test basis, CEP Discussion Paper No. 1291, Centre for Economic
 %    Performance, London School of Economics and Political Science.
 %
-%   Finite-sample corrections used for the asymptotic p-values of the KS,
-%   Kuiper and Watson U2 tests:
+%    Nigrini, M.J. (2012), "Benford's Law: Applications for Forensic
+%    Accounting, Auditing, and Fraud Detection", Wiley, Hoboken, NJ.
 %
-%    Stephens, M.A. (1970). Use of the Kolmogorov-Smirnov, Cramer-von
-%    Mises and related statistics without extensive tables. Journal of
-%    the Royal Statistical Society, Series B, 32(1), 115-122.
+%    Pearson, K. (1900), On the criterion that a given system of
+%    deviations from the probable in the case of a correlated system of
+%    variables is such that it can be reasonably supposed to have arisen
+%    from random sampling, "Philosophical Magazine, Series 5", Vol. 50,
+%    pp. 157-175.
 %
-% Tests = "savvy" (KS2, KU2, Q1, Q2, Q_Delta, G_KS, G_KU)
+%    Rayleigh, Lord (1919), On the problem of random vibrations, and of
+%    random flights in one, two, or three dimensions, "Philosophical
+%    Magazine, Series 6", Vol. 37, pp. 321-347.
 %
-%    Barabesi, L., Cerioli, A., Cerasa, A. and Perrotta, D. (2026).
-%    Statistical Detection of Adversarial Compliance With Benford's Law.
-%    Statistical Analysis and Data Mining, 19(3), e70081.
-%    doi:10.1002/sam.70081 (preprint: Robust inference under Benford's
-%    law, arXiv:2507.08650, 2025)
+%    Salem, R. and Zygmund, A. (1947), On lacunary trigonometric series,
+%    "Proceedings of the National Academy of Sciences of the USA", Vol. 33,
+%    pp. 333-338.
 %
-%    Barabesi, L., Cerasa, A., Cerioli, A. and Perrotta, D. (2022). On
-%    characterizations and tests of Benford's law. Journal of the American
-%    Statistical Association, 117(540), 1887-1903.
-%    doi:10.1080/01621459.2021.1891927
-%    (sum-invariance characterization and Hotelling statistic Q2)
+%    Stephens, M.A. (1970), Use of the Kolmogorov-Smirnov, Cramer-von
+%    Mises and related statistics without extensive tables, "Journal of
+%    the Royal Statistical Society, Series B", Vol. 32, pp. 115-122.
 %
-%    Kuiper (1960), Kolmogorov (1933) and Stephens (1970), see above (KS2
-%    and KU2 are the KS and Kuiper statistics on the fractional part of
-%    the significand).
+%    Tam Cho, W.K. and Gaines, B.J. (2007), Breaking the (Benford) law: statistical
+%    fraud detection in campaign finance, "The American
+%    Statistician", Vol. 61, pp. 218-223,
+%    https://doi.org/10.1198/000313007X223496
 %
-% Tests = "lacunary" (single-observation lacunary harmonic test) and
-% option LacunaryM
-%
-%    Ferrari, D. (2026). Single-Observation Uniformity Testing under
-%    Increasing Precision via Lacunary Harmonics. arXiv:2604.27772
-%    [stat.ME], submitted 30 April 2026.
-%
-%    Salem, R. and Zygmund, A. (1947). On lacunary trigonometric series.
-%    Proceedings of the National Academy of Sciences of the USA, 33(11),
-%    333-338. (lacunary central limit theorem underlying the chi2 null
-%    distribution)
-%
-% Digit extraction, duplication diagnostics and plots implement no
-% specific published procedure.
+%    Watson, G.S. (1961), Goodness-of-fit tests on a circle, "Biometrika",
+%    Vol. 48, pp. 109-114.
 %
 %
 % Acknowledgements:
