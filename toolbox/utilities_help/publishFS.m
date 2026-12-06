@@ -64,7 +64,7 @@ function out=publishFS(file,varargin)
 %             which start with symbols '%%' will be run and the output will
 %             be automatically included into the HTML output file. The
 %             images will be saved in subfolder images_help of the
-%             outputDir. The default value of evalCode is true.
+%             outputDir. The default value of evalCode is false.
 %             Example - 'evalCode',false
 %             Data Types - logical
 %
@@ -738,11 +738,14 @@ function out=publishFS(file,varargin)
 
 %% Beginning of code
 
-if ~ischar(file)
+if isa(file,'string') && isscalar(file)
+    file=char(file);
+end
+if ~ischar(file) || size(file,1)~=1
     error('FSDA:publishFS:WrongInputOpt','input must be a string containing the name of the file.');
 end
 
-evalCode=true;
+evalCode=false;
 write2file=true;
 Display='onlyMismatches';
 
@@ -757,10 +760,20 @@ FileWithFullPath=which('docsearchFS.m');
 
 if nargin>1
     [varargin{:}] = convertStringsToChars(varargin{:});
+    if mod(numel(varargin),2)~=0
+        error('FSDA:publishFS:WrongInputOpt', ...
+            'Name-value options must be supplied in pairs.');
+    end
     UserOptions=varargin(1:2:length(varargin));
     checklms2 = strcmp(UserOptions,'webhelp');
-    if sum(checklms2)
+    if sum(checklms2)>1
+        error('FSDA:publishFS:WrongInputOpt', ...
+            'The webhelp option may be supplied only once.');
+    elseif sum(checklms2)==1
         webhelp = varargin{2*find(checklms2)};
+        if ~islogical(webhelp) || ~isscalar(webhelp)
+            error('FSDA:publishFS:WrongInputOpt','webhelp must be a logical scalar.');
+        end
     else
         webhelp=false;
     end
@@ -791,14 +804,15 @@ ErrWrngSeeAlso=true;
 
 if nargin>1
     options=struct('evalCode',evalCode,'Display',Display,'outputDir',outputDir, ...
-        'imagesDir',imagesDir,'write2file',true,'webhelp',false,'ErrWrngSeeAlso',ErrWrngSeeAlso);
+        'imagesDir',imagesDir,'write2file',write2file,'webhelp',webhelp, ...
+        'ErrWrngSeeAlso',ErrWrngSeeAlso);
 
     [varargin{:}] = convertStringsToChars(varargin{:});
     UserOptions=varargin(1:2:length(varargin));
     if ~isempty(UserOptions)
         % Check if number of supplied options is valid
         if length(varargin) ~= 2*length(UserOptions)
-            error('FSDA:regressB:WrongInputOpt','Number of supplied options is invalid. Probably values for some parameters are missing.');
+            error('FSDA:publishFS:WrongInputOpt','Number of supplied options is invalid. Probably values for some parameters are missing.');
         end
         % Check if user options are valid options
         aux.chkoptions(options,UserOptions)
@@ -816,6 +830,19 @@ if nargin>1
     outputDir=options.outputDir;
     Display=options.Display;
     ErrWrngSeeAlso=options.ErrWrngSeeAlso;
+
+    if ~islogical(evalCode) || ~isscalar(evalCode)
+        error('FSDA:publishFS:WrongInputOpt','evalCode must be a logical scalar.');
+    end
+    if ~islogical(write2file) || ~isscalar(write2file)
+        error('FSDA:publishFS:WrongInputOpt','write2file must be a logical scalar.');
+    end
+    if ~islogical(webhelp) || ~isscalar(webhelp)
+        error('FSDA:publishFS:WrongInputOpt','webhelp must be a logical scalar.');
+    end
+    if ~islogical(ErrWrngSeeAlso) || ~isscalar(ErrWrngSeeAlso)
+        error('FSDA:publishFS:WrongInputOpt','ErrWrngSeeAlso must be a logical scalar.');
+    end
 
     checkimageDir = strcmp(UserOptions,'imagesDir');
     checkoutputDir = strcmp(UserOptions,'outputDir');
@@ -848,11 +875,23 @@ end
 filename=FileWithFullPath;
 % f = fopen(filename);
 
-fileID = fopen(char(filename), 'r+');
+fileID = fopen(char(filename), 'r', 'n', 'UTF-8');
+if fileID==-1
+    error('FSDA:publishFS:InputOpenFailed', ...
+        'Could not open source file: %s',filename);
+end
+fileIDGuard=onCleanup(@() closeFileIfOpen(fileID));
 
 
 % Insert the file into fstring
 fstring=fscanf(fileID,'%c');
+fclose(fileID);
+clear fileIDGuard
+
+% Normalize CRLF, LF, and CR input to CR for the legacy section parsers.
+fstring=strrep(fstring,sprintf('\r\n'),sprintf('\n'));
+fstring=strrep(fstring,sprintf('\r'),sprintf('\n'));
+fstring=strrep(fstring,sprintf('\n'),char(13));
 
 if strcmp(Display,'iter-detailed')
     disp('Check that file contains appropriate reference to itself inside docsearchFS')
@@ -866,6 +905,7 @@ fstring=regexprep(fstring,'<','&lt;');
 fstring=regexprep(fstring,'>','&gt;');
 % replace if present symbol � with its HTML code
 fstring=regexprep(fstring,'�','&uuml;');
+fstring=escapeHTMLText(fstring);
 
 
 
@@ -1024,6 +1064,11 @@ for i=1:length(ini)
             % Just in case take only the very last example
             CheckExample=CheckExample(end);
             Datatypes=regexp(descrlong,'Data Types -','once');
+            if isempty(Datatypes) || Datatypes<CheckExample+9
+                error('FSDA:publishFS:MalformedOptionDescription', ...
+                    'Option %s in %s has an Example - field without a following Data Types - field.', ...
+                    listOptArgs{ij,1},name);
+            end
             listOptArgs{ij,4}=descrlong(1:CheckExample-1);
 
             % The first word of example code must be embedded around tags <code> </code>
@@ -1093,6 +1138,7 @@ beforemetacontent=['<meta content="refpage" name="chunktype">\r' ...
 [startIndex] = regexp(fstring,'%');
 % startIndex(2)-3 because there is also the carriage return
 purpose=fstring(startIndex(1)+1:startIndex(2)-3);
+purposeHTML=escapeHTMLAttribute(purpose);
 
 if webhelp == true
     aftermetacontent=['." itemprop="description" name="description" />\r'...
@@ -1234,7 +1280,7 @@ end
 searchenginestring=[' ' ' '];
 
 
-metacontent=sprintf([beforemetacontent purpose aftermetacontent searchenginestring]);
+metacontent=sprintf([beforemetacontent '%s' aftermetacontent searchenginestring],purposeHTML);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -1298,7 +1344,8 @@ if length(gendesc)<3
     htmlsitecont='';
     gendesc='';
 else
-    htmlsitecont=['<p>' formatHTMLwithMATHJAX(gendesc) '</p>'];
+    htmlsitecont=['<div class="description_text">' ...
+        formatHTMLwithMATHJAX(gendesc) '</div>'];
 end
 
 finsitecont=sprintf(['<h2 id="syntax">Syntax</h2>\r'...
@@ -1480,15 +1527,47 @@ if nargout>1
     end
 end
 
+% Find documented example blocks before creating links from syntax variants.
+% A function can have more syntax variants than code examples.
+[startIndexEx] = regexp(fstring,'\n%\{[\s1-20]');
+[endIndexEx] = regexp(fstring,'\n%\}[\s1-20]');
+
+if isempty(startIndexEx)
+    fstring=regexprep(fstring,'\r','\r\n');
+    [startIndexEx] = regexp(fstring,'\n%\{[\s1-20]');
+    [endIndexEx] = regexp(fstring,'\n%\}[\s1-20]');
+end
+
+% Ignore example blocks that occur after the executable code starts.
+EndOfExtry1=regexp(fstring,'[^"]Input parameters checking');
+EndOfExtry2=regexp(fstring,'[^"]Beginning of code');
+EndOfExtry3=regexp(fstring,'[^"]nargin');
+EndOfExtry=min([EndOfExtry3 EndOfExtry1 EndOfExtry2]);
+if ~isempty(EndOfExtry)
+    startIndexEx=startIndexEx(startIndexEx<EndOfExtry);
+    endIndexEx=endIndexEx(endIndexEx<EndOfExtry);
+end
+
+if numel(startIndexEx)~=numel(endIndexEx)
+    error('FSDA:publishFS:UnbalancedExampleBlocks', ...
+        'Found %d example starts and %d example ends in %s.', ...
+        numel(startIndexEx),numel(endIndexEx),name)
+end
+numSyntaxExamples=min(length(sintax),numel(startIndexEx));
+
 sintaxhtml='';
 
 for j=1:length(sintax)
-    sintaxhtml= [sintaxhtml '<li><code class="synopsis">'  sintax{j} '</code>' ...
-        '<span class="syntax_example">'...
-        '<a class="intrnllnk" href="' name '.html#Example_' num2str(j) '">' ...
-        'example</a></span></li>\r'];
+    syntaxExampleLink='';
+    if j<=numSyntaxExamples
+        syntaxExampleLink=['<span class="syntax_example">'...
+            '<a class="intrnllnk" href="' name '.html#Example_' num2str(j) '">' ...
+            'example</a></span>'];
+    end
+    sintaxhtml= [sintaxhtml '<li><code class="synopsis">'  escapeHTMLText(sintax{j}) '</code>' ...
+        syntaxExampleLink '</li>\r'];
 end
-sintaxhtml=sprintf(sintaxhtml);
+sintaxhtml=strrep(sintaxhtml,'\r',char(13));
 
 %  										<li><code class="synopsis">idx = kmeans(X,k)</code>
 %  										<span class="syntax_example">
@@ -1516,41 +1595,23 @@ if strcmp(Display,'iter-detailed')
     disp('---------------')
 end
 
-% start of example j
-[startIndexEx] = regexp(fstring,'\n%\{[\s1-20]');
-[endIndexEx] = regexp(fstring,'\n%\}[\s1-20]');
-
-if isempty(startIndexEx)
-    fstring=regexprep(fstring,'\r','\r\n');
-    [startIndexEx] = regexp(fstring,'\n%\{[\s1-20]');
-    [endIndexEx] = regexp(fstring,'\n%\}[\s1-20]');
-end
-
-
-% Try to understand where preamble finishes and MATLAB code starts
-EndOfExtry1=regexp(fstring,'[^"]Input parameters checking');
-EndOfExtry2=regexp(fstring,'[^"]Beginning of code');
-EndOfExtry3=regexp(fstring,'[^"]nargin');
-EndOfExtry=min([EndOfExtry3 EndOfExtry1 EndOfExtry2]);
-if ~isempty(EndOfExtry)
-    startIndexEx=startIndexEx(startIndexEx<EndOfExtry);
-    endIndexEx=endIndexEx(endIndexEx<EndOfExtry);
-end
-
 %listEx = list which contains the examples (associated to sintax)
 % First column= title, second column detailed description. Third column
 % code
 % Fourth column is a dummy variable which indicates whether the example must be
 % executed or not). If 1 example is executed
 listEx=cell(length(sintax),4);
+listEx(:,4)=num2cell(zeros(length(sintax),1));
 
 for j=1:length(sintax)
 
-    descriptionini=sprintf(['<div class="description_element">\r'...
-        '	<p class="syntax_example">\r'...
-        '	<a class="intrnllnk" href="' name '.html#Example_'  num2str(j) '">\r'...
-        '	example</a></p>\r'...
-        '	<p><span itemprop="syntax"><code>\r']);
+    descriptionini=sprintf('<div class="description_element">\r');
+    if j<=numSyntaxExamples
+        descriptionini=[descriptionini sprintf(['\t<p class="syntax_example">\r'...
+            '\t<a class="intrnllnk" href="' name '.html#Example_'  num2str(j) '">\r'...
+            '\texample</a></p>\r'])];
+    end
+    descriptionini=[descriptionini sprintf('\t<p><span itemprop="syntax"><code>\r')];
 
     %For each element of input and output argument a hypertext link is added
     sintaxj=sintax{j};
@@ -1662,108 +1723,110 @@ for j=1:length(sintax)
         description=[name '(' strtrim(inpstring) ')'];
     end
 
-    try
-        stri=fstring(startIndexEx(j)+3:endIndexEx(j)-1);
+    if j<=numSyntaxExamples
+        try
+            stri=fstring(startIndexEx(j)+3:endIndexEx(j)-1);
 
-        % What is before the first full stop is the title.
-        % What is after the second full stop is the description
-        % The first line which does not contain symbol % is the beginning of the
-        % code
-        [endtitle] = regexp(stri,'\.\s{1,3}','once');
-        strititle=stri(1:endtitle);
-        % Remove percentage signs if present.
-        posPercentageSigns=regexp(strititle,'%');
-        % Insert in fourth column of listEx information on the fact that the
-        % example must be executed  (if there are two consecutive %% then it must be
-        % executed)
-        if length(posPercentageSigns)>1 && posPercentageSigns(2)-posPercentageSigns(1)==1
-            listEx{j,4}=1;
-        else
-            listEx{j,4}=0;
-        end
-
-        strititle(posPercentageSigns)=[];
-        % Remove from string strititle leading and trailing white spaces
-        strititle=strtrim(strititle);
-        % Store title
-        listEx{j,1}=strititle;
-
-        % Find point where description ends
-        inicr=regexp(stri,'\r');
-
-        % TO DELETE
-        % stri=regexprep(stri,'\n','\r\n');
-        % [startIndexEx] = regexp(stri,'\n%\{[\s1-20]');
-        % inicr=regexp(stri,'\.\n');
-
-        % if inicr is empty it means that the file has been generated using unix.
-        % In this case it is necessary to replace \n with \r\n because DOS uses
-        % carriage return and line feed ("\r\n") as a line ending,on the other hand Unix uses
-        % just line feed ("\n")
-        if isempty(inicr)
-            stri=regexprep(stri,'\n','\r\n');
-            inicr=regexp(stri,'\r');
-            % inicr=regexp(stri,'\.\n');
-            inicr=inicr(inicr>endtitle);
-        end
-
-        if isempty(inicr) % && strcmp(stri,'EXAMPLES TO ADD')~=1
-            disp('String below seems to be without carriage return')
-            disp('------------------------------------------------')
-            disp(stri)
-            errmsg=['Carriage return could not be found in the example section \n'...
-                'Probably file has been created using Linux'];
-            error('FSDA:wrongdelimiter',errmsg)
-        end
-
-        if length(inicr)>1
-            % The end of the description is the first line which does not start
-            % with symbol "%" or is in correpondence of the line which follows the one
-            % which ends with a full stop (jjbreak=jj+1).
-            for jj=1:length(inicr)-1
-                strtest=stri(inicr(jj):inicr(jj+1));
-                if isempty(regexp(strtest,'%','once'))
-                    jjbreak=jj;
-                    break
-                elseif  (jj>1 && strcmp(strtest(end-1),'.'))
-                    jjbreak=jj+1;
-                    break
-                else
-                    jjbreak=jj+1;
-                end
-
-
+            % What is before the first full stop is the title.
+            % What is after the second full stop is the description
+            % The first line which does not contain symbol % is the beginning of the
+            % code
+            [endtitle] = regexp(stri,'\.\s{1,3}','once');
+            strititle=stri(1:endtitle);
+            % Remove percentage signs if present.
+            posPercentageSigns=regexp(strititle,'%');
+            % Insert in fourth column of listEx information on the fact that the
+            % example must be executed  (if there are two consecutive %% then it must be
+            % executed)
+            if length(posPercentageSigns)>1 && posPercentageSigns(2)-posPercentageSigns(1)==1
+                listEx{j,4}=1;
+            else
+                listEx{j,4}=0;
             end
-            jj=jjbreak;
-            findescriptionEx=inicr(jj);
-            strdescrEx=stri(endtitle+1:findescriptionEx);
 
-            % remove % signs from strdescrEx
-            posPercentageSigns=regexp(strdescrEx,'\D%');
-            strdescrEx(posPercentageSigns+1)=[];
-        else
-            strdescrEx='';
-            findescriptionEx=endtitle+1;
+            strititle(posPercentageSigns)=[];
+            % Remove from string strititle leading and trailing white spaces
+            strititle=strtrim(strititle);
+            strititle=escapeHTMLText(strititle);
+            % Store title
+            listEx{j,1}=strititle;
+
+            % Find point where description ends
+            inicr=regexp(stri,'\r');
+
+            % TO DELETE
+            % stri=regexprep(stri,'\n','\r\n');
+            % [startIndexEx] = regexp(stri,'\n%\{[\s1-20]');
+            % inicr=regexp(stri,'\.\n');
+
+            % if inicr is empty it means that the file has been generated using unix.
+            % In this case it is necessary to replace \n with \r\n because DOS uses
+            % carriage return and line feed ("\r\n") as a line ending,on the other hand Unix uses
+            % just line feed ("\n")
+            if isempty(inicr)
+                stri=regexprep(stri,'\n','\r\n');
+                inicr=regexp(stri,'\r');
+                % inicr=regexp(stri,'\.\n');
+                inicr=inicr(inicr>endtitle);
+            end
+
+            if isempty(inicr) % && strcmp(stri,'EXAMPLES TO ADD')~=1
+                disp('String below seems to be without carriage return')
+                disp('------------------------------------------------')
+                disp(stri)
+                errmsg=['Carriage return could not be found in the example section \n'...
+                    'Probably file has been created using Linux'];
+                error('FSDA:wrongdelimiter',errmsg)
+            end
+
+            if length(inicr)>1
+                % The end of the description is the first line which does not start
+                % with symbol "%" or is in correpondence of the line which follows the one
+                % which ends with a full stop (jjbreak=jj+1).
+                for jj=1:length(inicr)-1
+                    strtest=stri(inicr(jj):inicr(jj+1));
+                    if isempty(regexp(strtest,'%','once'))
+                        jjbreak=jj;
+                        break
+                    elseif  (jj>1 && strcmp(strtest(end-1),'.'))
+                        jjbreak=jj+1;
+                        break
+                    else
+                        jjbreak=jj+1;
+                    end
+
+
+                end
+                jj=jjbreak;
+                findescriptionEx=inicr(jj);
+                strdescrEx=stri(endtitle+1:findescriptionEx);
+
+                % remove % signs from strdescrEx
+                posPercentageSigns=regexp(strdescrEx,'\D%');
+                strdescrEx(posPercentageSigns+1)=[];
+            else
+                strdescrEx='';
+                findescriptionEx=endtitle+1;
+            end
+
+            listEx{j,2}=escapeHTMLText(strdescrEx);
+            % listEx{j,3}=stri(findescriptionEx+1:end);
+
+            StringWithLTandGT=stri(findescriptionEx+1:end);
+            StringWithoutLTandGT=strrep(StringWithLTandGT,'<','&lt;');
+            StringWithoutLTandGT=strrep(StringWithoutLTandGT,'>','&gt;');
+            %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\x0D','\x0A');
+            %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\x0A*','\x0A');
+            %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\r\n','\n');
+
+            % Remove white spaces at the beginning of each line
+            StringWithoutLTandGT=strtrim(regexprep(StringWithoutLTandGT,'\x0A\s*','\x0A'));
+            listEx{j,3}=escapeHTMLText(StringWithoutLTandGT);
+
+        catch ME
+            error('FSDA:publishFS:ExampleParseFailed', ...
+                'Could not parse example %d in %s: %s',j,name,ME.message);
         end
-
-        listEx{j,2}=strdescrEx;
-        % listEx{j,3}=stri(findescriptionEx+1:end);
-
-        StringWithLTandGT=stri(findescriptionEx+1:end);
-        StringWithoutLTandGT=strrep(StringWithLTandGT,'<','&lt;');
-        StringWithoutLTandGT=strrep(StringWithoutLTandGT,'>','&gt;');
-        %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\x0D','\x0A');
-        %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\x0A*','\x0A');
-        %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\r\n','\n');
-
-        % Remove white spaces at the beginning of each line
-        StringWithoutLTandGT=strtrim(regexprep(StringWithoutLTandGT,'\x0A\s*','\x0A'));
-        listEx{j,3}=StringWithoutLTandGT;
-
-    catch
-        %disp(stri)
-        warning('FSDA:wrongEx','This file does not contain enough examples, please add them!')
-        % stri='EXAMPLES TO ADD';
     end
 
     %---------
@@ -1820,7 +1883,7 @@ iniexamples=sprintf(['<div class="ref_sect" itemprop="content">\r'...
     '</p>']);
 
 exampleshtml='';
-for j=1:length(sintax)
+for j=1:numSyntaxExamples
 
     if listEx{j,4}==1
         addimg=imgtemplate;
@@ -1831,16 +1894,16 @@ for j=1:length(sintax)
     exampleshtml=[exampleshtml  sprintf(['<div id="example_' num2str(j) '" class="example_module expandableContent">\r'...
         '<div id="Example_' num2str(j) '">\r'...
         '</div>\r'...
-        '<h3 class="expand"><span>\r'...
+        '<h3 class="expand">\r'...
         '<a href="javascript:void(0);" style="display: block;" title="Expand/Collapse">\r'...
-        '<span class="example_title"> <li>']) addimg listEx{j,1} sprintf(['</li></span></a></span></h3>\r'...
+        '<span class="example_title">']) addimg listEx{j,1} sprintf(['</span></a></h3>\r'...
         '<div class="collapse">\r'...
-        '<p>']) listEx{j,2} sprintf(['<div class="programlisting">\r'...
+        '<div class="example_description">']) listEx{j,2} sprintf(['</div>\r'...
+        '<div class="programlisting">\r'...
         '<div class="codeinput"><pre class="matlab-code">\r']) ...
         listEx{j,3} sprintf(['</pre></div>\r'...
         '</div>\r'])...
-        sprintf(['</p>\r'...
-        '</div>\r'...
+        sprintf(['</div>\r'...
         '</div>\r'])]; % close div id="example_j"
 end
 
@@ -1873,6 +1936,7 @@ if length(startIndexEx)>length(sintax)
         strititle(posPercentageSigns)=[];
         % Remove from string strititle leading and trailing white spaces
         strititle=strtrim(strititle);
+        strititle=escapeHTMLText(strititle);
         % Store title
         listExtraEx{j,1}=strititle;
 
@@ -1939,7 +2003,7 @@ if length(startIndexEx)>length(sintax)
         strdescrEx(posPercentageSigns+1)=[];
 
 
-        listExtraEx{j,2}=strdescrEx;
+        listExtraEx{j,2}=escapeHTMLText(strdescrEx);
         % Replace symbols < and > with &lt; and  &gt;
         StringWithLTandGT=stri(findescriptionEx+1:end);
         StringWithoutLTandGT=strrep(StringWithLTandGT,'<','&lt;');
@@ -1948,7 +2012,7 @@ if length(startIndexEx)>length(sintax)
         StringWithoutLTandGT=strtrim(regexprep(StringWithoutLTandGT,'\x0A\s*','\x0A'));
 
         % listExtraEx{j,3}=stri(findescriptionEx+1:end);
-        listExtraEx{j,3}=StringWithoutLTandGT;
+        listExtraEx{j,3}=escapeHTMLText(StringWithoutLTandGT);
     end
 
     if strcmp(Display,'iter-detailed')
@@ -1981,7 +2045,7 @@ if length(startIndexEx)>length(sintax)
 
     iniRelatedExamples=sprintf(['<div class="examples">\r' ...
         '<h2 id="ExtraExamples" class="bottom_ruled">Related Examples</h2>\r' ...
-        '<div id="expandableExamples" class="expandableContent">\r' ...
+        '<div id="expandableRelatedExamples" class="expandableContent">\r' ...
         '<p class="switch"><a class="expandAllLink"href="javascript:void(0);">expand all</a></p>\r']);
 
 
@@ -1996,23 +2060,28 @@ if length(startIndexEx)>length(sintax)
         RelatedExamples=[RelatedExamples  sprintf(['<div id="Extraexample_' num2str(j) '" class="example_module expandableContent">\r'...
             '<div id="ExtraExample_' num2str(j) '">\r'...
             '</div>\r'...
-            '<h3 class="expand"><span>\r'...
+            '<h3 class="expand">\r'...
             '<a href="javascript:void(0);" style="display: block;" title="Expand/Collapse">\r'...
-            '<span class="example_title"><li>']) addimg listExtraEx{j,1} sprintf(['</li></span></a></span></h3>\r'...
+            '<span class="example_title">']) addimg listExtraEx{j,1} sprintf(['</span></a></h3>\r'...
             '<div class="collapse">\r'...
-            '<p>']) listExtraEx{j,2} sprintf(['<div class="programlisting">\r'...
+            '<div class="example_description">']) listExtraEx{j,2} sprintf(['</div>\r'...
+            '<div class="programlisting">\r'...
             '<div class="codeinput"><pre class="matlab-code">\r']) ...
             listExtraEx{j,3} sprintf(['</pre></div>\r'...
             '</div>\r'])...
-            sprintf(['</p>\r'...
-            '</div>\r'...
+            sprintf(['</div>\r'...
             '</div>\r'])]; % close div id="example_j"
     end
 
 end
 
-closeallex=sprintf(['</div>\r</div>\r'... % close div class="examples" and extraexamples
-    '</div>']);	 % close class="ref_sect
+if isempty(iniRelatedExamples)
+    % Close the examples list and its section, then the outer syntax section.
+    closeallex=sprintf(['</div>\r</div>\r</div>']);
+else
+    % Related examples add two nested containers, so close both sections too.
+    closeallex=sprintf(['</div>\r</div>\r</div>\r</div>\r</div>']);
+end
 
 examples=[iniexamples exampleshtml closeexamples iniRelatedExamples...
     RelatedExamples closeallex];
@@ -2229,6 +2298,11 @@ for i=1:nTOTargin
             CheckExample=regexp(descrlong,'Example -','once');
             if ~isempty(CheckExample)
                 Datatypes=regexp(descrlong,'Data Types -','once');
+                if isempty(Datatypes) || Datatypes<CheckExample+10
+                    error('FSDA:publishFS:MalformedOptionDescription', ...
+                        'Optional input %s in %s has an Example - field without a following Data Types - field.', ...
+                        inpi,name);
+                end
                 descrlonginp=descrlong(1:CheckExample-1);
                 descrlongHTML=formatHTML(descrlonginp);
                 listInpArgs{i,4}=descrlongHTML;
@@ -2274,7 +2348,8 @@ for i=1:nTOTargin
         ' <span class="argument_name"><code>' inpi '</code> &#8212; ']) listInpArgs{i,2} sprintf([' </span> \r'...  % &#8212; = long dash
         ' </a><span class="example_desc">']) listInpArgs{i,3} sprintf(['</span></span></h3>\r'...
         ' <div class="collapse">\r'...
-        ' <p>']) listInpArgs{i,4} sprintf('</p>\r') ...
+        ' <div class="argument_description">']) listInpArgs{i,4} ...
+        sprintf('</div>\r') ...
         example ...
         sprintf([' <p class="datatypelist"><strong>\r'...
         ' Data Types: </strong><code>' listInpArgs{i,jins}  '</code></p>\r'...
@@ -2388,7 +2463,7 @@ else
             '<span class="argument_name"><code>' nameoptarg  '</code> \r'...
             '&#8212;']) titloptarg sprintf('</span></a><span class="example_desc">') shortdesc  sprintf(['</span></span></h3>\r'...
             '<div class="collapse">\r'...
-            '	<p>']) longdescription sprintf(['</p>\r'...
+            '	<div class="argument_description">']) longdescription sprintf(['</div>\r'...
             '	<p class="description_valueexample">\r'...
             '       <strong>Example: </strong>' examplecode '</p>\r'...
             '	<p class="datatypelist"><strong>Data Types: </strong><code>' datatype '</code></p>\r'...
@@ -2598,7 +2673,7 @@ if nargout>0
                 '<span class="argument_name"><code>' outi '</code> &#8212; description</span></a>\r'...
                 '<span class="example_desc">' preamble '</span></span></h3>\r'...
                 '<div class="collapse">\r'...
-                '<p>']) descrioutput sprintf(['</p>\r'...
+                '<div class="argument_description">']) descrioutput sprintf(['</div>\r'...
                 '</div>\r'...
                 '</div>'])];
 
@@ -2693,7 +2768,7 @@ if nargout>0
                 '<span class="argument_name"><code>' outi '</code> &#8212;']) descroutputtitl   sprintf(['</span></a>\r'...
                 '<span class="example_desc">']) preamble sprintf(['</span></span></h3>\r'...
                 '<div class="collapse">\r'...
-                '<p>']) formatHTMLwithMATHJAX(descrioutput) sprintf(['</p>\r'...
+                '<div class="argument_description">']) formatHTMLwithMATHJAX(descrioutput) sprintf(['</div>\r'...
                 '</div>\r'...
                 '</div>'])];
 
@@ -2756,7 +2831,7 @@ if ~isempty(MoreAboutHTML)
         '<a href="javascript:void(0);" style="display: block;" title="Expand/Collapse">\r'...
         '<span>Additional Details</span></a></span></h3>\r'...
         '<div class="expand">\r'...
-        '<p>']) MoreAboutHTML sprintf(['</p>\r'...
+        '<div class="moreabout_text">']) MoreAboutHTML sprintf(['</div>\r'...
         '</div>\r'...
         '</div>\r'...
         '</div>\r'...
@@ -2871,7 +2946,8 @@ else
         '<h2 id="References">References</h2> \r']);
 
     for i=1:length(refsargs)
-        Referenceshtml=sprintf([Referenceshtml  '<div><p>' formatHTMLwithMATHJAX(refsargs{i}) '</p></div>\r']);
+        Referenceshtml=sprintf(['%s<div class="reference_entry">%s</div>\r'], ...
+            Referenceshtml,formatHTMLwithMATHJAX(refsargs{i}));
     end
     Referencesclose=sprintf(['</div>\r'...
         '</div>']);
@@ -2886,9 +2962,11 @@ if ~isempty(Acknowledgements)
         '<div class="bibliography">\r'...
         '<h2 id="Acknowledgements">Acknowledgements</h2> \r']);
 
-    Acknowledgementshtml=sprintf(['<div><p>' formatHTMLwithMATHJAX(Acknowledgements) '</p></div>\r']);
+    Acknowledgementshtml=sprintf('<div class="acknowledgements_text">%s</div>\r', ...
+        formatHTMLwithMATHJAX(Acknowledgements));
 
-    Ack=[iniAcknowledgements Acknowledgementshtml Referencesclose];
+    Acknowledgementsclose=sprintf(['</div>\r' '</div>']);
+    Ack=[iniAcknowledgements Acknowledgementshtml Acknowledgementsclose];
 else
     Ack='';
 end
@@ -2903,10 +2981,22 @@ iniSeealso=sprintf(['<div class="ref_sect">\r'...
 % See also:'\:\s*\r
 
 iniref=regexp(fstring,'%\s*See also','once');
+if isempty(iniref)
+    error('FSDA:publishFS:MalformedSeeAlso', ...
+        'The source file %s does not contain a See also section.',name);
+end
 fstring=fstring(iniref+1:end);
 iniref=regexp(fstring,'See also','once');
+if isempty(iniref)
+    error('FSDA:publishFS:MalformedSeeAlso', ...
+        'The See also heading in %s could not be parsed.',name);
+end
 
 endref=regexp(fstring(iniref:end),'%','once');
+if isempty(endref) || endref<8
+    error('FSDA:publishFS:MalformedSeeAlso', ...
+        'The See also section in %s is not terminated by a comment line.',name);
+end
 seealsostr=fstring(iniref+8:iniref+endref-2);
 
 % Remove : character and % character
@@ -2923,8 +3013,28 @@ nseealso=length(poscommas)+1;
 Seealsohtml='';
 % Store in cell listSeeAlso, See also items
 listSeeAlso=cell(nseealso,1);
+pathdocroot='';
+listhtmlStruct=struct([]);
+% Current MathWorks reference pages use class-qualified slugs for some
+% built-in functions, so the URL is not always <function>.html.
+MathWorksSeeAlsoPages=containers.Map( ...
+    {'accumarray','diff','histogram','rand','randn','randperm', ...
+    'randstream','rng','rows2vars','setdiff'}, ...
+    {'matlab/ref/accumarray.html','matlab/ref/double.diff.html', ...
+    'matlab/ref/matlab.graphics.chart.primitive.histogram.html', ...
+    'matlab/ref/double.rand.html','matlab/ref/double.randn.html', ...
+    'matlab/ref/double.randperm.html','matlab/ref/randstream.html', ...
+    'matlab/ref/rng.html','matlab/ref/table.rows2vars.html', ...
+    'matlab/ref/double.setdiff.html'});
+if ErrWrngSeeAlso && matlabversion==0 && ~verLessThanFS('9.1')
+    pathdocroot=docroot;
+    listhtmlStruct=dir(fullfile(pathdocroot,'**','*.html'));
+end
 
 for i=1:nseealso
+    DestHyperLink='';
+    SeeAlsoLinkAttrs='';
+    addSubPath='';
     if nseealso==1
         Seealsoitem= seealsostr(1:end);
     else
@@ -2937,7 +3047,7 @@ for i=1:nseealso
         end
     end
     % Remove .m if present at the end of the reference
-    if ~isempty(Seealsoitem) &&  strcmp(Seealsoitem(end-1:end),'.m')
+    if length(Seealsoitem)>=2 && strcmp(Seealsoitem(end-1:end),'.m')
         Seealsoitem=Seealsoitem(1:end-2);
     end
     if ~isempty(Seealsoitem)
@@ -2967,57 +3077,138 @@ for i=1:nseealso
 
                         if ~isempty(pathExtHelpFile)
                             pathExtHelpFile=char(pathExtHelpFile{1});
-                            addSubPath=pathExtHelpFile(length(pathdocroot)+2:end);
+                            pathPrefix=pathdocroot;
+                            if isempty(pathPrefix) || pathPrefix(end)~=filesep
+                                pathPrefix=[pathPrefix filesep];
+                            end
+                            if strncmpi(pathExtHelpFile,pathPrefix,length(pathPrefix))
+                                addSubPath=pathExtHelpFile(length(pathPrefix)+1:end);
+                            else
+                                addSubPath=pathExtHelpFile;
+                            end
                         else
-                            if  matlabversion==0
-                                error('FSDA:publishFS:WrngSeeAlso',['cannot find a reference to doc file ' Seealsoitem '.html']);
+                            if webhelp
+                                % Resolve the reference online when local HTML help
+                                % is absent: use a known canonical page or search.
+                                seeAlsoKey=lower(Seealsoitem);
+                                if isKey(MathWorksSeeAlsoPages,seeAlsoKey)
+                                    DestHyperLink=['https://www.mathworks.com/help/' ...
+                                        MathWorksSeeAlsoPages(seeAlsoKey)];
+                                else
+                                    SearchQuery=Seealsoitem;
+                                    SearchQuery=strrep(SearchQuery,'%','%25');
+                                    SearchQuery=strrep(SearchQuery,' ','%20');
+                                    SearchQuery=strrep(SearchQuery,'&','%26');
+                                    SearchQuery=strrep(SearchQuery,'+','%2B');
+                                    SearchQuery=strrep(SearchQuery,'#','%23');
+                                    helpProduct='matlab';
+                                    normalizedPath=strrep(str,'\','/');
+                                    productToken=regexp(normalizedPath, ...
+                                        'toolbox/([^/]+)/','tokens','once');
+                                    if ~isempty(productToken) && ~strcmpi(productToken{1},'shared')
+                                        helpProduct=productToken{1};
+                                    end
+                                    DestHyperLink=['https://www.mathworks.com/help/search/?qdoc=' ...
+                                        SearchQuery '&prod=' helpProduct '&submitsearch=Search'];
+                                end
+                                SeeAlsoLinkAttrs=' target="_blank" rel="noopener" title="MathWorks documentation"';
+                            elseif matlabversion==0
+                                error('FSDA:publishFS:WrngSeeAlso', ...
+                                    ['cannot find a reference to doc file ' Seealsoitem '.html']);
                             end
                         end
 
                     else
-                        % Locate file using faster function (just from 2016b)
-                        currentfolder=pwd;
-                        cd(pathdocroot)
-
-                        % Locate all html documentation files
-                        % Previous instruction just tried to located
-                        % Seealsoitem
-                        % pathExtHelpFile=dir(['**/' Seealsoitem '.html']);
-                        listhtmlStruct=dir('**/*.html');
-                        listhtmlCell=struct2cell(listhtmlStruct)';
-                        % listhtmlCell is the cell which contains the list
-                        % to all documentation files
-                        listhtmlCell=listhtmlCell(:,1);
-                        % Find the indexes which contain Seealsoitem.html
-                        IndexesContStr=find(contains(listhtmlCell,[Seealsoitem '.html'],'IgnoreCase',true),1);
+                        % Resolve exact HTML basenames from the cached inventory.
+                        IndexesContStr=find(strcmpi({listhtmlStruct.name}, ...
+                            [Seealsoitem '.html']),1);
+                        if isempty(IndexesContStr)
+                            % Newer MathWorks documentation uses class-qualified
+                            % filenames such as double.rand.html and table.rows2vars.html.
+                            classPrefixes={'double.','table.','single.'};
+                            for iprefix=1:numel(classPrefixes)
+                                candidateName=[classPrefixes{iprefix} Seealsoitem '.html'];
+                                IndexesContStr=find(strcmpi({listhtmlStruct.name}, ...
+                                    candidateName),1);
+                                if ~isempty(IndexesContStr)
+                                    break
+                                end
+                            end
+                        end
+                        if isempty(IndexesContStr)
+                            % Some reference pages use a fully qualified class name,
+                            % for example matlab.graphics.chart.primitive.histogram.html.
+                            htmlNames={listhtmlStruct.name};
+                            suffix=['.' Seealsoitem '.html'];
+                            hasSuffix=cellfun(@(x) numel(x)>=numel(suffix) && ...
+                                strcmpi(x(end-numel(suffix)+1:end),suffix),htmlNames);
+                            IndexesContStr=find(hasSuffix,1);
+                        end
 
                         if isempty(IndexesContStr)
-                            cd(currentfolder)
-                            error('FSDA:publishFS:WrngSeeAlso',['cannot find a reference to doc file ' Seealsoitem '.html']);
-                        end
-                        pathExtHelpFile=listhtmlStruct(IndexesContStr).folder;
-                        % Redefine seealsoitem with the true name of html
-                        % documentation page
-                        SeealsoitemT=listhtmlStruct(IndexesContStr).name;
+                            if webhelp
+                                % Resolve the reference online instead of requiring
+                                % a local MATLAB docset.
+                                seeAlsoKey=lower(Seealsoitem);
+                                if isKey(MathWorksSeeAlsoPages,seeAlsoKey)
+                                    DestHyperLink=['https://www.mathworks.com/help/' ...
+                                        MathWorksSeeAlsoPages(seeAlsoKey)];
+                                else
+                                    SearchQuery=Seealsoitem;
+                                    SearchQuery=strrep(SearchQuery,'%','%25');
+                                    SearchQuery=strrep(SearchQuery,' ','%20');
+                                    SearchQuery=strrep(SearchQuery,'&','%26');
+                                    SearchQuery=strrep(SearchQuery,'+','%2B');
+                                    SearchQuery=strrep(SearchQuery,'#','%23');
+                                    helpProduct='matlab';
+                                    normalizedPath=strrep(str,'\','/');
+                                    productToken=regexp(normalizedPath, ...
+                                        'toolbox/([^/]+)/','tokens','once');
+                                    if ~isempty(productToken) && ~strcmpi(productToken{1},'shared')
+                                        helpProduct=productToken{1};
+                                    end
+                                    DestHyperLink=['https://www.mathworks.com/help/search/?qdoc=' ...
+                                        SearchQuery '&prod=' helpProduct '&submitsearch=Search'];
+                                end
+                                SeeAlsoLinkAttrs=' target="_blank" rel="noopener" title="MathWorks documentation"';
+                            else
+                                error('FSDA:publishFS:WrngSeeAlso', ...
+                                    ['cannot find a reference to doc file ' Seealsoitem '.html']);
+                            end
+                        else
+                            pathExtHelpFile=listhtmlStruct(IndexesContStr).folder;
+                            % Redefine seealsoitem with the true name of html
+                            % documentation page
+                            SeealsoitemT=listhtmlStruct(IndexesContStr).name;
 
-                        cd(currentfolder)
-                        % addSubPath=[pathExtHelpFile(length(pathdocroot)+2:end) filesep Seealsoitem '.html'];
-                        % addSubPath=pathExtHelpFile;
-                        addSubPath=[pathExtHelpFile(length(pathdocroot)+2:end) filesep SeealsoitemT];
+                            pathPrefix=pathdocroot;
+                            if isempty(pathPrefix) || pathPrefix(end)~=filesep
+                                pathPrefix=[pathPrefix filesep];
+                            end
+                            if strncmpi(pathExtHelpFile,pathPrefix,length(pathPrefix))
+                                relativeFolder=pathExtHelpFile(length(pathPrefix)+1:end);
+                            else
+                                relativeFolder='';
+                            end
+                            if isempty(relativeFolder)
+                                addSubPath=SeealsoitemT;
+                            else
+                                addSubPath=fullfile(relativeFolder,SeealsoitemT);
+                            end
+                        end
                     end
 
 
-                    if matlabversion==0
+                    if ~isempty(addSubPath)
                         % replace '\' with '/'
                         addSubPath=strrep(addSubPath,'\','/') ;
                         if webhelp==true
-                            DestHyperLink=['https://www.mathworks.com/help/' addSubPath '" ' 'target="_blank" ' 'title="help from MathWorks website'];
-                        else
+                            DestHyperLink=['https://www.mathworks.com/help/' addSubPath];
+                            SeeAlsoLinkAttrs=' target="_blank" rel="noopener" title="help from MathWorks website"';
+                        elseif matlabversion==0
                             % DestHyperLink=['matlab:web(fullfile(docroot,''' addSubPath '.html''))'];
                             DestHyperLink=['matlab:web(fullfile(docroot,''' addSubPath '''))'];
                         end
-                    else
-                        DestHyperLink='';
                     end
 
                 end
@@ -3026,9 +3217,14 @@ for i=1:nseealso
             DestHyperLink='';
         end
 
-        Seealsohtml=[Seealsohtml sprintf(['<span itemprop="seealso">\r'...
-            '<a href="' DestHyperLink '" itemprop="url">\r'...
-            '<span itemprop="name"><code>' Seealsoitem '</code></span></a></span>\r'])];
+        if isempty(DestHyperLink)
+            Seealsohtml=[Seealsohtml sprintf(['<span itemprop="seealso">\r'...
+                '<span itemprop="name"><code>' escapeHTMLText(Seealsoitem) '</code></span></span>\r'])];
+        else
+            Seealsohtml=[Seealsohtml sprintf(['<span itemprop="seealso">\r'...
+                '<a href="' escapeHTMLAttribute(DestHyperLink) '" itemprop="url"' SeeAlsoLinkAttrs '>\r'...
+                '<span itemprop="name"><code>' escapeHTMLText(Seealsoitem) '</code></span></a></span>\r'])];
+        end
     end
 
     if i < nseealso
@@ -3036,7 +3232,7 @@ for i=1:nseealso
     end
 end
 
-closeSeealso=sprintf('</div>\r');
+closeSeealso=sprintf('</p>\r</div>\r');
 
 Seealso=[iniSeealso Seealsohtml closeSeealso];
 % Seealso='';
@@ -3060,9 +3256,6 @@ insbarra=sprintf('<div id="divbottom"></div>');
 
 closbody=sprintf(['</body>\r'...
     '</html>']);
-
-fclose(fileID);
-
 
 % site5 is not present anymore in 2015b
 %     '<link href="includesFS/site5.css" rel="stylesheet" type="text/css">\r'...
@@ -3262,11 +3455,11 @@ else
         '<li><a class="intrnllnk" href="#Description">Description</a></li>'];
 end
 
-if ~isempty(listEx)
+if numSyntaxExamples>0
     Ini=['<li><a class="intrnllnk" href="#Examples">Examples</a>\r'...
         '<ul>\r'];
     Core='';
-    for i=1:size(listEx,1)
+    for i=1:numSyntaxExamples
         Core=[Core '<li><a class="intrnllnk" href="#Example_' num2str(i) '">' listEx{i,1} '</a></li>\r'];
     end
     Fin=['</ul>\r'...
@@ -3392,26 +3585,8 @@ outstring=([titl metacontent2015b sitecont sintaxhtml sintaxclose description  .
 %insnav
 
 
-if write2file
-    file1ID=fopen([outputDir fsep name '.html'],'w');
-
-    if file1ID==-1
-
-        if ismac || isunix
-            errmsg= [' Path ' outputDir '/' name '.html does not exist or output file '  name '.html is not writable'];
-        elseif ispc
-            outputDir=strrep(outputDir,'\','\\');
-            errmsg= [' Path ' outputDir '\\' name '.html does not exist or output file '  name '.html is not writable'];
-        else
-            errmsg= [' Path ' outputDir '/' name '.html does not exist or output file '  name '.html is not writable'];
-        end
-
-        error('FSDA:publishFS:WrngOutFolder',errmsg);
-
-    end
-end
-
 %% EXECUTE THE EXAMPLES WHICH START WITH SYMBOLS %%
+publishCleanup=[];
 if evalCode==true
     % Create a temporary file with all the examples which must be executed
     % ExToExec= string which contains the examples which must be executed
@@ -3446,28 +3621,61 @@ if evalCode==true
     if numextraexToExec+numexToExec>0
         ExToExecStr=ExToExecStr(1:numextraexToExec+numexToExec);
 
-        % Check that subfolder tmp exists if not it is necessary to create
-        % it.
-        if exist('tmp','dir') ~= 7
-            % ... code 7 refers to directory
-            mkdir('tmp');
+        % Create an isolated temporary folder under the selected output folder.
+        path2privateFS=fullfile(pathFSDAstr,'utilities','privateFS');
+        if exist(path2privateFS,'dir')~=7
+            error('FSDA:publishFS:MissingPrivateFolder', ...
+                'Required example support folder was not found: %s',path2privateFS);
+        end
+        tmpRoot=fullfile(outputDir,'tmp');
+        if exist(tmpRoot,'dir')~=7
+            [mkdirOK,mkdirMessage]=mkdir(tmpRoot);
+            if ~mkdirOK
+                error('FSDA:publishFS:TempFolder', ...
+                    'Could not create temporary folder %s: %s',tmpRoot,mkdirMessage);
+            end
+        end
+        tmpDir=tempname(tmpRoot);
+        [mkdirOK,mkdirMessage]=mkdir(tmpDir);
+        if ~mkdirOK
+            error('FSDA:publishFS:TempFolder', ...
+                'Could not create temporary folder %s: %s',tmpDir,mkdirMessage);
+        end
+        nametmp=[name 'tmp.m'];
+        fullPathToScript=fullfile(tmpDir,nametmp);
+
+        originalWorkspaceNames=evalin('base','who');
+        originalWorkspaceValues=cell(size(originalWorkspaceNames));
+        for workspaceIndex=1:numel(originalWorkspaceNames)
+            originalWorkspaceValues{workspaceIndex}= ...
+                evalin('base',originalWorkspaceNames{workspaceIndex});
+        end
+        figuresBeforeExamples=findall(0,'Type','figure');
+        originalMATLABPath=path;
+        originalFolder=pwd;
+
+        currentPathEntries=regexp(path,pathsep,'split');
+        pathsToAdd={};
+        if ~any(strcmp(currentPathEntries,tmpDir))
+            pathsToAdd{end+1}=tmpDir;
+        end
+        if ~any(strcmp(currentPathEntries,path2privateFS))
+            pathsToAdd{end+1}=path2privateFS;
+        end
+        publishCleanup=onCleanup(@() cleanupPublishFS(fullPathToScript,tmpDir, ...
+            originalMATLABPath,originalFolder,figuresBeforeExamples, ...
+            originalWorkspaceNames,originalWorkspaceValues));
+
+        for pathIndex=1:numel(pathsToAdd)
+            addpath(pathsToAdd{pathIndex});
         end
 
-        % tmp .file containing all the .m examples will be created. It will be
-        % created in subfolder tmp of helpfiles and then automatically removed.
-        % This subfolder will be added to put for this session
-        nametmp=[name 'tmp.m'];
-        % nametmp=[name '.m'];
-
-        fullPathToScript=[outputDir fsep 'tmp' fsep nametmp];
-        % fullPathToScript=[pathstr fsep 'helpfiles' fsep 'FSDA' fsep 'tmp' fsep nametmp];
-
-
-        filetmp=fopen(fullPathToScript,'w');
-        addpath([outputDir fsep 'tmp'])
-        % addpath([pathstr fsep 'helpfiles' fsep 'FSDA' fsep 'tmp'])
-        path2privateFS=[pathFSDAstr fsep 'utilities' fsep 'privateFS'];
-        addpath(path2privateFS)
+        filetmp=fopen(fullPathToScript,'w','n','UTF-8');
+        if filetmp==-1
+            error('FSDA:publishFS:TempFileOpen', ...
+                'Could not create temporary example file: %s',fullPathToScript);
+        end
+        filetmpGuard=onCleanup(@() closeFileIfOpen(filetmp));
 
         %        addpath([pathstr fileseparator '\helpfiles\FSDA\tmp'])
         %        addpath([pathstr '\utilities\privateFS'])
@@ -3475,9 +3683,11 @@ if evalCode==true
         % Replace < and > HTML symbols with < and >
         ExToExec=strrep(ExToExec,'&lt;','<');
         ExToExec=strrep(ExToExec,'&gt;','>');
+        ExToExec=strrep(ExToExec,'&amp;','&');
 
         fprintf(filetmp,'%s',ExToExec);
         fclose(filetmp);
+        clear filetmpGuard
 
         options=struct;
         options = supplyDefaultOptions(options);
@@ -3492,29 +3702,38 @@ if evalCode==true
             drawnow;
 
             ext='html';
-            AbsoluteFilename = fullfile(outputDir,[prefix '.' ext]);
+            AbsoluteFilename = fullfile(tmpDir,[prefix '.' ext]);
             [xResultURI]=xslt(dom,options.stylesheet,AbsoluteFilename);
 
             drawnow;
 
             % load html output in a string and extract the parts which are required
             if ismac || isunix
-                fileHTML = fopen(xResultURI(6:end), 'r+');
+                htmlOutputPath=xResultURI(6:end);
             elseif ispc
-                fileHTML = fopen(xResultURI(7:end), 'r+');
+                htmlOutputPath=xResultURI(7:end);
             else
-                fileHTML = fopen(xResultURI(6:end), 'r+');
+                htmlOutputPath=xResultURI(6:end);
                 disp('Cannot recognize platform: I use unix as default')
             end
 
+            fileHTML=fopen(htmlOutputPath,'r','n','UTF-8');
+            if fileHTML==-1
+                error('FSDA:publishFS:ExampleHTMLRead', ...
+                    'Could not open example HTML output: %s',htmlOutputPath);
+            end
+            fileHTMLGuard=onCleanup(@() closeFileIfOpen(fileHTML));
+
             % Insert the file into fstring
             fstringHTML=fscanf(fileHTML,'%c');
+            fclose(fileHTML);
+            clear fileHTMLGuard
 
         else
             [dom,cellBoundaries] = m2mxdomNEW(ExToExec);
             [dom,laste] = evalmxdomNEW(fullPathToScript,dom,cellBoundaries,prefix,imagesDir,outputDir,options);
             drawnow;
-            AbsoluteFilename = fullfile(outputDir,'out_pretty.xml');
+            AbsoluteFilename = fullfile(tmpDir,'out_pretty.xml');
             import matlab.io.xml.transform.*
             tr = Transformer();
             writer = matlab.io.xml.dom.DOMWriter;
@@ -3523,10 +3742,6 @@ if evalCode==true
             filexsl=[path2privateFS filesep 'mxdom2simplehtml.xsl'];
             fstringHTML=char(transformToString(tr, AbsoluteFilename, filexsl));
         end
-
-          % Now remove the temporary .m file with the examples which had been created
-            delete(fullPathToScript)
-
 
         totex=numexToExec+numextraexToExec;
         texttoadd=cell(totex,1);
@@ -3624,7 +3839,7 @@ if evalCode==true
                     PosStrBeforeFirstImage=PosStrBeforeFirstImage(1);
                     PosStrAfterFirstImage=regexp(incl,'alt="">');
                     PosStrAfterFirstImage=PosStrAfterFirstImage(1);
-                    Addbefore=['<a href=''http://rosa.unipr.it/fsda/' name '.html#', ExToExecStr{i} '''>'];
+                    Addbefore=['<a href=''https://rosa.unipr.it/FSDA/' name '.html#', ExToExecStr{i} '''>'];
                     Addafter='Click here for the graphical output of this example (link to Ro.S.A. website).';
                     incl=[incl(1:PosStrBeforeFirstImage-1) Addbefore ...
                         incl(PosStrBeforeFirstImage:PosStrAfterFirstImage+4) Addafter incl(PosStrAfterFirstImage+5:end) '</a>'];
@@ -3684,7 +3899,7 @@ if evalCode==true
                     PosStrBeforeFirstImage=PosStrBeforeFirstImage(1);
                     PosStrAfterFirstImage=regexp(incl,'alt="">');
                     PosStrAfterFirstImage=PosStrAfterFirstImage(1);
-                    Addbefore=['<a href=''http://rosa.unipr.it/fsda/' name '.html#', ExToExecStr{i+numexToExec} '''>'];
+                    Addbefore=['<a href=''https://rosa.unipr.it/FSDA/' name '.html#', ExToExecStr{i+numexToExec} '''>'];
                     Addafter='Click here for the graphical output of this example (link to Ro.S.A. website)';
                     incl=[incl(1:PosStrBeforeFirstImage-1) Addbefore ...
                         incl(PosStrBeforeFirstImage:PosStrAfterFirstImage+4) Addafter incl(PosStrAfterFirstImage+5:end) '</a>'];
@@ -3695,17 +3910,6 @@ if evalCode==true
             end
         end
 
-        close all
-
-        % Remove folder which had temporarily added to path
-        %         rmpath([pathstr '\helpfiles\FSDA\tmp'])
-        %         rmpath([pathstr '\utilities\privateFS'])
-
-        %rmpath([pathstr fsep 'helpfiles' fsep 'FSDA' fsep 'tmp'])
-
-
-        rmpath([outputDir fsep 'tmp'])
-        rmpath([pathFSDAstr fsep 'utilities' fsep 'privateFS'])
     else
         laste='';
     end
@@ -3714,12 +3918,6 @@ else
 end
 
 out.laste=laste;
-
-%% WRITE string outstring into final HTML file
-if write2file
-    fprintf(file1ID,'%s',outstring);
-    fclose('all');
-end
 
 %% Check if all name pairs arguments are commented inside the HTML
 % Check that (if varagin is present all optional arguments contained in
@@ -3934,6 +4132,34 @@ else
     out.linkHTMLMisMatch=false;
 end
 
+%% Write the completed page atomically after parsing and diagnostics succeed.
+if write2file
+    outputFile=fullfile(outputDir,[name '.html']);
+    if exist(outputDir,'dir')~=7
+        error('FSDA:publishFS:WrngOutFolder', ...
+            'Output directory does not exist: %s',outputDir);
+    end
+    outputTempFile=tempname(outputDir);
+    [file1ID,openMessage]=fopen(outputTempFile,'w','n','UTF-8');
+    outputTempGuard=onCleanup(@() cleanupOutputTemp(file1ID,outputTempFile));
+    if file1ID==-1
+        error('FSDA:publishFS:WrngOutFolder', ...
+            'Could not create temporary output file for %s: %s',outputFile,openMessage);
+    end
+    fprintf(file1ID,'%s',outstring);
+    closeStatus=fclose(file1ID);
+    if closeStatus~=0
+        error('FSDA:publishFS:OutputWriteFailed', ...
+            'Could not finish writing output HTML file: %s',outputFile);
+    end
+    [moveOK,moveMessage]=movefile(outputTempFile,outputFile,'f');
+    if ~moveOK
+        error('FSDA:publishFS:OutputWriteFailed', ...
+            'Could not replace output HTML file %s: %s',outputFile,moveMessage);
+    end
+    clear outputTempGuard
+end
+
 end
 
 
@@ -3941,6 +4167,7 @@ end
 % time a full stop, colon or semicolon symbol followed by a series of space
 % and then a carriage return.
 function descrHTTPwithref=formatHTML(descrlong)
+descrlong=escapeHTMLText(descrlong);
 % Find all lines which terminate with full stop
 newlinewithFullStop=regexp(descrlong,'\.\s*\r');
 % Do not consider the lines which terminate with
@@ -3953,7 +4180,7 @@ newlinewithFullStop=regexp(descrlong,'\.\s*\r');
 [iewithfullstop]=regexp(descrlong,'i\.e.\s*\r')+3;
 [ispaceewithfullstop]=regexp(descrlong,'i\.\se.\s*\r')+4;
 [volwithfullstop]=regexp(descrlong,'\s[v-V]ol\.s*\r')+4;
-[authnamewithfullstop]=regexp(descrlong,'[A-Z]\.\s*\r\s*\(.{4,5}\)')+1;
+[authnamewithfullstop]=regexp(descrlong,'[A-Z]\.\s*\r\s*\(\d{4}[A-Za-z]?\)')+1;
 
 exceptions=[ppwithfullstop iewithfullstop ispaceewithfullstop
     volwithfullstop authnamewithfullstop];
@@ -4077,19 +4304,19 @@ if ~isempty(IniRefhttp)
 
         if i==1 && isscalar(IniRefhttp)
             descrHTTPwithref=[descrHTTPwithref descrHTTP(1:IniRefhttp(i)-1) ...
-                ' <a href="' namehttp '">' namehttp '</a>'...
+                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'...
                 descrHTTP(FinRefhttp(i)+1:end)];
         elseif i==1
             descrHTTPwithref=[descrHTTPwithref descrHTTP(1:IniRefhttp(i)-1) ...
-                ' <a href="' namehttp '">' namehttp '</a>'];
+                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'];
 
         elseif i==length(IniRefhttp)
             descrHTTPwithref=[descrHTTPwithref descrHTTP(FinRefhttp(i-1)+1:IniRefhttp(i)-1) ...
-                ' <a href="' namehttp '">' namehttp '</a>'...
+                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'...
                 descrHTTP(FinRefhttp(i)+extrasp:end)];
         else
             descrHTTPwithref=[descrHTTPwithref descrlongHTML(FinRefhttp(i-1)+1:IniRefhttp(i)-1) ...
-                ' <a href="' namehttp '">' namehttp '</a>'];
+                ' <a href="' escapeHTMLAttribute(namehttp) '">' escapeHTMLText(namehttp) '</a>'];
         end
     end
 else
@@ -4262,7 +4489,7 @@ if ~isempty(ini)
         Tablehtml=[Tablehtml sprintf(['<tr valign="top">\r'...
             '<td><code>' listStructureArgs{k,1} '</code></td>\r'...
             '<td>\r'...
-            '<p>']) descrlongHTML  sprintf(['</p>\r'...
+            '<div>']) descrlongHTML  sprintf(['</div>\r'...
             '</td>\r'...
             '</tr>'])];
     end
@@ -4275,7 +4502,8 @@ if ~isempty(ini)
         descrREMARK=descriinput(posREMARK:end);
         descrREMARKHTML=formatHTMLwithMATHJAX(descrREMARK);
 
-        descrioutput=[preambleHTML iniTable Tablehtml cloTable '<p>' descrREMARKHTML '</p>'];
+        descrioutput=[preambleHTML iniTable Tablehtml cloTable ...
+            '<div class="remark">' descrREMARKHTML '</div>'];
     else
         descrioutput=[preambleHTML iniTable Tablehtml cloTable];
     end
@@ -4294,15 +4522,139 @@ function StringwithSpecialCharacters=SpecialCharacters(StringwithSpecialCharacte
 % Add symbol \ before special characters in string StringwithSpecialCharacters
 % otherwise regexp will not find this string in
 % outstring
+StringwithSpecialCharacters=regexptranslate('escape',StringwithSpecialCharacters);
+end
 
-% If there are signs $ ^ [ ] replace them with \$ and \^ \[ \]
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,'$','\$');
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,'^','\^');
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,'[','\[');
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,']','\]');
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,'(','\(');
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,')','\)');
-StringwithSpecialCharacters=strrep(StringwithSpecialCharacters,'.','\.');
+function String=escapeHTMLText(String)
+% Escape HTML text while preserving entities already present in the source.
+String=regexprep(String, ...
+    '&(?!(?:[A-Za-z][A-Za-z0-9]*|#\d+|#x[0-9A-Fa-f]+);)','&amp;');
+String=strrep(String,'<','&lt;');
+String=strrep(String,'>','&gt;');
+end
+
+function String=escapeHTMLAttribute(String)
+% Escape text for insertion into a quoted HTML attribute.
+String=escapeHTMLText(String);
+String=strrep(String,'"','&quot;');
+String=strrep(String,char(39),'&#39;');
+end
+
+function closeFileIfOpen(fileID)
+% Close only a file handle owned by this invocation.
+if ~isnumeric(fileID) || ~isscalar(fileID) || fileID<0
+    return
+end
+try
+    openFileIDs=fopen('all');
+    if any(openFileIDs==fileID)
+        fclose(fileID);
+    end
+catch
+end
+end
+
+function deleteFileIfExists(fileName)
+% Remove a temporary output file if publication exits before it is moved.
+if exist(fileName,'file')==2
+    try
+        delete(fileName);
+    catch
+    end
+end
+end
+
+function cleanupOutputTemp(fileID,fileName)
+% Close the temporary output before removing it on failure.
+closeFileIfOpen(fileID);
+deleteFileIfExists(fileName);
+end
+
+function cleanupPublishFS(scriptPath,tempDir,originalMATLABPath,originalFolder, ...
+        figuresBefore,originalWorkspaceNames,originalWorkspaceValues)
+% Restore caller state and remove only resources created for this invocation.
+try
+    currentFigures=findall(0,'Type','figure');
+    for figureIndex=1:numel(currentFigures)
+        figureHandle=currentFigures(figureIndex);
+        existedBefore=false;
+        for oldFigureIndex=1:numel(figuresBefore)
+            try
+                if figuresBefore(oldFigureIndex)==figureHandle
+                    existedBefore=true;
+                    break
+                end
+            catch
+            end
+        end
+        if ~existedBefore && ishandle(figureHandle)
+            try
+                close(figureHandle);
+            catch
+            end
+        end
+    end
+catch ME
+    warning('FSDA:publishFS:FigureCleanup', ...
+        'Could not close all figures created by examples: %s',ME.message);
+end
+
+try
+    currentWorkspaceNames=evalin('base','who');
+    newWorkspaceNames=setdiff(currentWorkspaceNames,originalWorkspaceNames);
+    for workspaceIndex=1:numel(newWorkspaceNames)
+        try
+            evalin('base',['clear ' newWorkspaceNames{workspaceIndex}]);
+        catch ME
+            warning('FSDA:publishFS:WorkspaceCleanup', ...
+                'Could not remove example variable %s: %s', ...
+                newWorkspaceNames{workspaceIndex},ME.message);
+        end
+    end
+    for workspaceIndex=1:numel(originalWorkspaceNames)
+        try
+            assignin('base',originalWorkspaceNames{workspaceIndex}, ...
+                originalWorkspaceValues{workspaceIndex});
+        catch ME
+            warning('FSDA:publishFS:WorkspaceRestore', ...
+                'Could not restore base-workspace variable %s: %s', ...
+                originalWorkspaceNames{workspaceIndex},ME.message);
+        end
+    end
+catch ME
+    warning('FSDA:publishFS:WorkspaceRestore', ...
+        'Could not restore the base workspace after example execution: %s',ME.message);
+end
+
+try
+    path(originalMATLABPath);
+catch ME
+    warning('FSDA:publishFS:PathCleanup', ...
+        'Could not restore the MATLAB path after example execution: %s',ME.message);
+end
+try
+    cd(originalFolder);
+catch ME
+    warning('FSDA:publishFS:FolderCleanup', ...
+        'Could not restore the current folder after example execution: %s',ME.message);
+end
+
+if exist(scriptPath,'file')==2
+    try
+        delete(scriptPath);
+    catch ME
+        warning('FSDA:publishFS:TempFileCleanup', ...
+            'Could not remove temporary file %s: %s',scriptPath,ME.message);
+    end
+end
+if exist(tempDir,'dir')==7
+    try
+        rmdir(tempDir,'s');
+    catch ME
+        warning('FSDA:publishFS:TempFolderCleanup', ...
+            'Could not remove temporary folder %s: %s',tempDir,ME.message);
+    end
+end
 end
 
 
