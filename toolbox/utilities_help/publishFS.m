@@ -738,6 +738,12 @@ function out=publishFS(file,varargin)
 
 %% Beginning of code
 
+% Retain the local MATLAB documentation inventory across calls. This avoids
+% recursively scanning docroot once for every function in a batch build.
+% Run clear publishFS after installing or removing local documentation to
+% refresh the cached inventory.
+persistent cachedDocroot cachedDocrootHTMLFiles
+
 if isa(file,'string') && isscalar(file)
     file=char(file);
 end
@@ -3029,7 +3035,13 @@ MathWorksSeeAlsoPages=containers.Map( ...
     'matlab/ref/double.setdiff.html'});
 if ErrWrngSeeAlso && matlabversion==0 && ~verLessThanFS('9.1')
     pathdocroot=docroot;
-    listhtmlStruct=dir(fullfile(pathdocroot,'**','*.html'));
+    if ~isempty(pathdocroot)
+        if isempty(cachedDocroot) || ~strcmp(cachedDocroot,pathdocroot)
+            cachedDocrootHTMLFiles=dir(fullfile(pathdocroot,'**','*.html'));
+            cachedDocroot=pathdocroot;
+        end
+        listhtmlStruct=cachedDocrootHTMLFiles;
+    end
 end
 
 for i=1:nseealso
