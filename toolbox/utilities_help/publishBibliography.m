@@ -70,6 +70,9 @@ function [fstring,citsCell,duplicateReport]=publishBibliography(InputCell,OUT, v
 %       fstring: HTML string with all the references. Character.
 %                The HTML file bibliography.html is also produced inside
 %                folder specified by input option "outputDir" .
+%                Each reference in the HTML page has an expandable list of
+%                the functions that cite it, with links to their References
+%                sections.
 %     citsCell : References, associated file and path. Cell.
 %                Cell with three columns.
 %                First column = cleaned citation text.
@@ -285,7 +288,8 @@ citsCell=sortrows(citsCell,1);
 
 % Build one canonical display entry per confidently matched reference.
 % Keep possible same-author/year matches separate and return them for review.
-[uniqueReferences,duplicateReport]=deduplicateReferences(citsCell);
+[uniqueReferences,duplicateReport,referenceSources]= ...
+    deduplicateReferences(citsCell);
 
 % Create 'bibliography.html' file for all unique references inside all
 % MATLAB source files.
@@ -312,8 +316,9 @@ for ii = 1:numel(uniqueReferences)
         end
         refText=tmpText;
     end
-    
-    strInsert = [strInsert '<p>' refText '</p>' newline]; %#ok<AGROW>
+
+    sourceHTML=referenceSourcesHTML(referenceSources{ii},refText);
+    strInsert=[strInsert sourceHTML newline]; %#ok<AGROW>
 end
 
 % Insert hypertextual link to all http or https references
@@ -431,7 +436,8 @@ if ~isempty(regexp(prefix,'\.\s+$','once'))
 end
 end
 
-function [uniqueReferences,duplicateReport]=deduplicateReferences(citsCell)
+function [uniqueReferences,duplicateReport,referenceSources]= ...
+        deduplicateReferences(citsCell)
 % Match exact identifiers first, then compare normalized citation tokens.
 % Fuzzy matching is restricted to the same author list and year. Possible
 % cross-year matches are reported but are never merged automatically.
@@ -533,6 +539,7 @@ groupRoots=unique(roots);
 uniqueReferences=cell(0,1);
 groupMembers=cell(0,1);
 groupInfo=cell(0,1);
+groupSourcePages=cell(0,1);
 for i=1:numel(groupRoots)
     members=find(roots==groupRoots(i));
     references=citsCell(members,1);
@@ -546,12 +553,14 @@ for i=1:numel(groupRoots)
     uniqueReferences{end+1,1}=canonicalReference; %#ok<AGROW>
     groupMembers{end+1,1}=members; %#ok<AGROW>
     groupInfo{end+1,1}=referenceComparisonInfo(coreReference); %#ok<AGROW>
+    groupSourcePages{end+1,1}=referenceSourcePageNames(citsCell,members); %#ok<AGROW>
 end
 
 % Preserve alphabetical display order and keep the source groups aligned.
 [uniqueReferences,sortOrder]=sort(uniqueReferences);
 groupMembers=groupMembers(sortOrder);
 groupInfo=groupInfo(sortOrder);
+referenceSources=groupSourcePages(sortOrder);
 
 duplicateReport={'Reference 1','Reference 2', ...
     'Source file paths for reference 1','Source file paths for reference 2', ...
@@ -840,6 +849,83 @@ for i=1:numel(members)
     filePaths{i}=fullfile(citsCell{row,3},citsCell{row,2});
 end
 filePaths=unique(filePaths);
+end
+
+function pageNames=referenceSourcePageNames(citsCell,members)
+% Return the unique function page names that cite a reference.
+pageNames=cell(0,1);
+for i=1:numel(members)
+    sourceFile=citsCell{members(i),2};
+    if isstring(sourceFile) && isscalar(sourceFile)
+        sourceFile=char(sourceFile);
+    end
+    if ~ischar(sourceFile) || isempty(sourceFile)
+        continue
+    end
+    [~,pageName]=fileparts(sourceFile);
+    if ~isempty(pageName)
+        pageNames{end+1,1}=pageName; %#ok<AGROW>
+    end
+end
+pageNames=unique(pageNames,'stable');
+end
+
+function sourceHTML=referenceSourcesHTML(pageNames,referenceText)
+% Create an expandable reference row with links to its citing function pages.
+if isempty(pageNames)
+    sourceHTML=['<div class="bibliography-entry" ' ...
+        'style="margin:0 0 10px 0;">' referenceText '</div>'];
+    return
+end
+
+numberOfPages=numel(pageNames);
+if numberOfPages==1
+    functionWord='function';
+else
+    functionWord='functions';
+end
+sourceHTML=['<details class="bibliography-entry citation-sources" ' ...
+    'style="margin:0 0 10px 0;">' ...
+    '<summary title="Show or hide the functions that cite this reference" ' ...
+    'style="display:block; list-style:none; cursor:pointer;">' ...
+    '<span class="reference-text">'];
+sourceHTML=[sourceHTML referenceText ...
+    '<span class="citation-toggle" style="display:inline-block; ' ...
+    'vertical-align:baseline; margin-left:6px; padding:3px 8px; ' ...
+    'border:1px solid #0b789f; border-radius:4px; ' ...
+    'background:#eaf6fa; color:#006b8f; font-weight:600; ' ...
+    'cursor:pointer; text-decoration:underline;">' ...
+    sprintf('Cited in %d %s &#9662;',numberOfPages,functionWord) ...
+    '</span></span></summary>' ...
+    '<div class="citation-source-list" style="margin:5px 0 0 0; ' ...
+    'padding:8px 10px; background:#f7fbfc; ' ...
+    'border:1px solid #c5dfe8; border-radius:4px; ' ...
+    'overflow-wrap:anywhere;">'];
+for i=1:numberOfPages
+    pageName=pageNames{i};
+    href=escapeBibliographyHTMLAttribute([pageName '.html#References']);
+    label=escapeBibliographyHTMLText(pageName);
+    sourceHTML=[sourceHTML '<a href="' href '">' label '</a>']; %#ok<AGROW>
+    if i<numberOfPages
+        sourceHTML=[sourceHTML ', ']; %#ok<AGROW>
+    end
+end
+sourceHTML=[sourceHTML '</div></details>'];
+end
+
+function text=escapeBibliographyHTMLText(text)
+% Escape HTML text while preserving entities already present.
+text=regexprep(text, ...
+    '&(?!(?:[A-Za-z][A-Za-z0-9]*|#\d+|#x[0-9A-Fa-f]+);)','&amp;');
+text=strrep(text,'<','&lt;');
+text=strrep(text,'>','&gt;');
+end
+
+function attribute=escapeBibliographyHTMLAttribute(attribute)
+% Escape text for insertion into a quoted HTML attribute.
+attribute=escapeBibliographyHTMLText(attribute);
+attribute=strrep(attribute,char(34),'&quot;');
+attribute=strrep(attribute,char(39),'&#39;');
 end
 
 function text=joinReferenceValues(values)
