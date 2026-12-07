@@ -20,7 +20,7 @@ jobs:
       # "runAllMyTestsFS.m" via: var = getenv('CATEGORY_TO_TEST');
       CATEGORY_TO_TEST: << parameters.q >>
     machine:
-      image: default
+      image: ubuntu-2404:current
     steps:
       - checkout
 
@@ -52,6 +52,7 @@ jobs:
             Econometrics_Toolbox
       - matlab/run-command:  # previously `matlab -batch ...`
           command: "run ./toolbox/runAllMyTestsFS.m"
+          no-output-timeout: 30m
       - run:
           name: Ensure test result directory exists
           command: mkdir -p "$HOME/project/toolbox/tests-<< parameters.q >>/test-<< parameters.q >>-report"
