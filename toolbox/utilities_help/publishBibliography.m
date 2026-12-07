@@ -157,7 +157,7 @@ function [fstring,citsCell,duplicateReport]=publishBibliography(InputCell,OUT, v
     warning('off')
     [FilesIncluded,FilesExcluded]=makecontentsfileFS('dirpath',list,'FilterFileContent','%FScategory:','force',force,...
             'printOutputCell','Contents.m');
-    [~,OUT]=publishFSallFiles(FilesIncluded, 'evalCode','false',...
+    [~,OUT]=publishFSallFiles(FilesIncluded, 'evalCode',false,...
             'write2file',false,'ErrWrngSeeAlso',false,'msg',false);
     warning('on')
     % Create HTML file containing all the items which make up the bibliography
@@ -187,7 +187,7 @@ function [fstring,citsCell,duplicateReport]=publishBibliography(InputCell,OUT, v
     force=false;
     warning('off')
     [FilesIncluded,FilesExcluded]=makecontentsfileFS('dirpath',list,'FilterFileContent','%FScategory:','force',force,'printOutputCell','Contents.m');
-    [~,OUT]=publishFSallFiles(FilesIncluded, 'evalCode','false','write2file',false,'ErrWrngSeeAlso',false,'msg',false);
+    [~,OUT]=publishFSallFiles(FilesIncluded, 'evalCode',false,'write2file',false,'ErrWrngSeeAlso',false,'msg',false);
     warning('on')
     % Finally create bibliography file and put its content inside variable fileBiblio
     fileBiblio=publishBibliography(FilesIncluded,OUT,'outputDir',outputPath,'write2file',true);
@@ -215,7 +215,7 @@ function [fstring,citsCell,duplicateReport]=publishBibliography(InputCell,OUT, v
     force=false;
     warning('off')
     [FilesIncluded,FilesExcluded]=makecontentsfileFS('dirpath',list,'FilterFileContent','%FScategory:','force',force,'printOutputCell','Contents.m');
-    [~,OUT]=publishFSallFiles(FilesIncluded, 'evalCode','false','write2file',false,'ErrWrngSeeAlso',false,'msg',false);
+    [~,OUT]=publishFSallFiles(FilesIncluded, 'evalCode',false,'write2file',false,'ErrWrngSeeAlso',false,'msg',false);
     warning('on')
     % Finally create bibliography file and put its content inside variable fileBiblio
     % output variable Citations shows where each refernce has been found.
