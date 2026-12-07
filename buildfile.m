@@ -68,6 +68,36 @@ if OK ~= 0
 end
 end
 
+function localReleaseTask(context, opts)
+% This task builds FSDA.mltbx on this computer exactly as releaseToGithub
+% does on GitHub (same commit, clean checkout, default MATLAB path), but
+% without creating or pushing a tag, so that a release can be tested first.
+% The package is written to toolbox/bin/FSDA-<Version>-local-<commit>.mltbx
+% Use the MATLAB release of .github/workflows/upload-artifact.yml (R2026b)
+% to obtain the same package as GitHub. compareMLTBX can also compare it
+% with releases built by older MATLAB versions (for example R2024a).
+% e.g. buildtool localRelease(Version="8.7.18")
+%      buildtool localRelease(Version="8.7.17",Ref="8.7.17",CompareWith="FSDA.mltbx")
+arguments
+    context
+    opts.Version(1,1) string = "10.0.0"
+    opts.Ref(1,1) string = "HEAD"
+    opts.CompareWith(1,1) string = ""
+end
+buildFolder = fullfile(context.Plan.RootFolder, "toolbox", "utilities_help", "build");
+addpath(buildFolder)
+cleanup = onCleanup(@() rmpath(buildFolder));
+mltbxFile = buildLocalMLTBX(Ref=opts.Ref, Version=opts.Version, ...
+    RepoRoot=context.Plan.RootFolder);
+if opts.CompareWith ~= ""
+    report = compareMLTBX(mltbxFile, opts.CompareWith);
+    if ~report.identical
+        error("FSDA:localRelease:Differs", ...
+            "The local package differs from %s", opts.CompareWith);
+    end
+end
+end
+
 function cleanup = iCdWithRevert(folder)
 % Change to folder (probably build folder) and revert afterwards to pwd
 cdir = pwd;

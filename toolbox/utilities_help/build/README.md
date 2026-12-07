@@ -50,3 +50,35 @@ builds the toolbox using the `buildtool` via `run-build`, and the final builds a
 These workflows can be seen in the github actions area of the repository, and if successful a new release
 will be available on the [repo release page](https://github.com/UniprJRC/FSDA/releases). There will be the usual 
 source code assets along with the `FSDA.mltbx` file for customer installation.
+
+# Testing a release locally before publishing it
+
+`buildtool toolbox` run in a working copy is NOT the same build as the GitHub
+release: it packages every file on disk (for example `helpfiles/FSDAweb`,
+untracked and modified files) and uses your MATLAB path and release.
+
+To build on your computer the same `FSDA.mltbx` that `buildtool releaseToGithub`
+would publish, without creating or pushing a tag, type
+```
+>> buildtool localRelease(Version="8.7.18")
+```
+This clones the committed `HEAD` into a temporary folder, restores the default
+MATLAB path, sets `GITHUB_RELEASE_TAG` and runs the `toolbox` task of that clone,
+exactly as `upload-artifact.yml` does. The result is
+`toolbox/bin/FSDA-8.7.18-local-<commit>.mltbx`. Commit your changes first:
+uncommitted and untracked files are not packaged (a warning lists them).
+
+Use the MATLAB release of `MATLAB_RELEASE` in `upload-artifact.yml` (R2026b): the
+local package is then the same as the one GitHub publishes. Releases up to 8.7.17
+were built with R2024a. From R2025a `packageToolbox` stores the three apps as
+extracted code instead of `.mlappinstall` installers and adds `README.md` and
+`resources/*.json`; `compareMLTBX` allows for these format differences (and compares
+the code of the apps) when a local package is compared with an older release.
+
+To check the procedure against a published release:
+```
+>> buildtool localRelease(Version="8.7.17",Ref="8.7.17",CompareWith="FSDA-8.7.17-from-GitHub.mltbx")
+```
+`compareMLTBX` compares the two packages file by file. Only the files that
+`builddocsearchdb` rewrites in every build (the `helpsearch-v4_en` index and
+`custom_toolbox.json`, which records the build folder) are expected to differ.

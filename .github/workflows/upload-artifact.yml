@@ -13,8 +13,10 @@ on:
 #      - published
 
 env:
-  # Define a specific version of MATLAB to release the toolbox
-  MATLAB_RELEASE: R2024a
+  # Define a specific version of MATLAB to release the toolbox.
+  # Keep it equal to the release used for local test builds
+  # (buildtool localRelease), so that both build the same package.
+  MATLAB_RELEASE: R2026b
   # We also need a specific version to build the older v3 doc search
   MATLAB_RELEASE_DOC_V3: R2021b
   

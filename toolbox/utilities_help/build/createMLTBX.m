@@ -146,7 +146,12 @@ options.AuthorCompany = "University of Parma (UNIPR) and Joint Research Centre o
  
 % Define the final architectures that we will correctly work on
 options.SupportedPlatforms.Win64 = true;
-options.SupportedPlatforms.Maci64 = true;
+if isfield(options.SupportedPlatforms, 'Mac')
+    % From R2025a "Mac" (Intel and Apple silicon) replaces "Maci64"
+    options.SupportedPlatforms.Mac = true;
+else
+    options.SupportedPlatforms.Maci64 = true;
+end
 options.SupportedPlatforms.Glnxa64 = true;
 options.SupportedPlatforms.MatlabOnline = true;
 
