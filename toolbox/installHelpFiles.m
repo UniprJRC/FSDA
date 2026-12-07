@@ -34,6 +34,15 @@ end
 %% Copy all FSDA .html files inside (MATLAB docroot)/FSDA
 fsep=filesep;
 
+% The toolbox installed from FSDA.mltbx does not contain the HTML help
+% files: they are available online only.
+if ~isfolder(fullfile(FSDAroot,'helpfiles','FSDA'))
+    disp('The FSDA HTML documentation is available online at https://rosa.unipr.it/FSDA')
+    status=0;
+    cd(CurrentFolder)
+    return
+end
+
 try
     source=['helpfiles' filesep 'FSDA'];
     destination=[docroot filesep 'FSDA'];

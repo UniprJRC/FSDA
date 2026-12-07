@@ -59,6 +59,10 @@ options = removeFoldersFromToolboxPackage(options, [ ...
     "_TODO"
     "bin"
     "docker"
+    % The HTML help pages and their images are available online only
+    % (https://rosa.unipr.it/FSDA); MATLAB Help uses the pointer pages
+    % in helpfiles/pointersHTML, which redirect to them.
+    "helpfiles" + fsep + "FSDA"
     "helpfiles" + fsep + "XML"
     "utilities_help" + fsep + "build"
     "Univ"
@@ -83,9 +87,6 @@ options = removeFilesFromToolboxPackage(options, [...
     "examples" + fsep + "examples_regression.mlx"
     "examples" + fsep + "examples_MixSim.mlx"
     "FSDA.prj"
-    "helpfiles" + fsep + "FSDA" + fsep + "images" + fsep + "githubimgexamples.jpg"
-    "helpfiles" + fsep + "FSDA" + fsep + "images" + fsep + "githubimgindex.jpg"
-    "helpfiles" + fsep + "FSDA" + fsep + "images" + fsep + "githubimgtutorials.jpg"    
     "README.md"
     "utilities_help" + fsep + "FlowChart.pptx"
     ]);

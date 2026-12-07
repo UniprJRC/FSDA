@@ -28,7 +28,11 @@ if ~isfolder(pointerRoot)
 end
 
 % Remove stale pointers for functions no longer included in the release.
+% fsda_product_page.html is not a function pointer and is kept: it is the
+% entry page of FSDA in the contents of the MATLAB Help browser (target of
+% helptoc.xml).
 oldPointers=dir(fullfile(pointerRoot,'*.html'));
+oldPointers=oldPointers(~strcmp({oldPointers.name},'fsda_product_page.html'));
 for i=1:numel(oldPointers)
     delete(fullfile(pointerRoot,oldPointers(i).name))
 end

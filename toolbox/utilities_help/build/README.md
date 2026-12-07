@@ -82,3 +82,13 @@ To check the procedure against a published release:
 `compareMLTBX` compares the two packages file by file. Only the files that
 `builddocsearchdb` rewrites in every build (the `helpsearch-v4_en` index and
 `custom_toolbox.json`, which records the build folder) are expected to differ.
+
+# HTML help is online only
+
+`FSDA.mltbx` does not contain the HTML help pages and their images
+(`helpfiles/FSDA`, excluded in `createMLTBX.m`, like `helpfiles/XML`). They are
+published at https://rosa.unipr.it/FSDA. The toolbox keeps `helpfiles/pointersHTML`:
+one small page per function that redirects to the online page, indexed by
+`builddocsearchdb` so that MATLAB Help search still finds FSDA functions.
+`docsearchFS` (the "Link to the help page" in every function) opens the online page
+when `helpfiles/FSDA` is not installed.
