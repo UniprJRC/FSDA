@@ -284,6 +284,11 @@ function [RAW,REW, varargout] = mcdCorAna(N,varargin)
 % C: Applied Statistics", Vol. 71, pp. 1381–1401,
 % https://doi.org/10.1111/rssc.12580
 %
+% Riani, M., Atkinson, A.C., Torti, F. et al. Calibrated Robust
+% Correspondence Analysis with Applications. J Classif (2026).
+% https://doi.org/10.1007/s00357-026-09566-1
+%
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %
