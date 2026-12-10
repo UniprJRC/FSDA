@@ -273,6 +273,10 @@ function outms = FSRms(y,X,varargin)
 %   Riani M. and Atkinson A.C. (2010), Robust Model Selection with Flexible Trimming,
 %   "Computational Statistics and Data Analysis", Vol. 54, p. 3300-3312.
 %
+%   Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+%   "Robust statistics through the monitoring approach: Applications in
+%   regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

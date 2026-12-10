@@ -225,6 +225,10 @@ function [out , varargout] = MMregeda(y,X,varargin)
 % Maronna, R.A., Martin D. and Yohai V.J. (2006), "Robust Statistics, Theory
 % and Methods", Wiley, New York.
 %
+% Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+% "Robust statistics through the monitoring approach: Applications in
+% regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
+%
 % Acknowledgements:
 %
 %

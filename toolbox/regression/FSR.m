@@ -352,6 +352,10 @@ function [out]=FSR(y,X,varargin)
 % number of multivariate outliers, "Journal of the Royal Statistical
 % Society Series B", Vol. 71, pp. 201-221.
 %
+% Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+% "Robust statistics through the monitoring approach: Applications in
+% regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -405,6 +405,10 @@ function [out]=FSRfan(y,X,varargin)
 % Transformation: Review and Extensions, "Statistical Science", Vol. 36,
 % pp. 239-255, https://doi.org/10.1214/20-STS778
 %
+% Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+% "Robust statistics through the monitoring approach: Applications in
+% regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

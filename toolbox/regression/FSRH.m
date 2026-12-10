@@ -348,6 +348,10 @@ function [out]=FSRH(y,X,Z,varargin)
 % heteroskedastic regression, "Computational Statistics and Data Analysis",
 % Vol. 104, pp. 209-222, http://dx.doi.org/10.1016/j.csda.2016.07.002 [ART]
 %
+% Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+% "Robust statistics through the monitoring approach: Applications in
+% regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

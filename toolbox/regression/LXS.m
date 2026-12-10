@@ -263,6 +263,10 @@ function [out , varargout] = LXS(y,X,varargin)
 %   Rousseeuw P.J., Leroy A.M. (1987), "Robust regression and outlier
 %   detection", Wiley.
 %
+%   Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+%   "Robust statistics through the monitoring approach: Applications in
+%   regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %
