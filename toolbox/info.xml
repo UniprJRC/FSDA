@@ -3,7 +3,7 @@
   xsi:noNamespaceSchemaLocation="$matlabroot/sys/namespace/info/v1/info.xsd">
 <?xml-stylesheet type="text/xsl" href="$matlabroot/sys/namespace/info/v1/info.xsd"?>
 
-<matlabrelease>R2009b</matlabrelease>
+<matlabrelease>R2026b</matlabrelease>
 <name>FSDA</name>
 <type>toolbox</type>
 <icon>$toolbox/matlab/icons/matlabicon.gif</icon>
@@ -45,7 +45,7 @@
 
 <listitem>
 <label>Web Site (FSDA toolbox)</label>
-<callback>web http://www.riani.it/matlab.htm -browser;</callback>
+<callback>web https://rosa.unipr.it/FSDA -browser;</callback>
 <icon>$docroot/techdoc/matlab_env/examples/webicon.gif</icon>
 </listitem>
 

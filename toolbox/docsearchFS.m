@@ -7,7 +7,7 @@ function docsearchFS(varargin)
 %   page of FS.
 %
 %   docsearchFS('namehtmlhelpfile') searches FSDA documentation page
-%   of namehtmlhelpfile
+%   of namehtmlhelpfile inside http://rosa.unipr.it/FSDA
 %
 %
 % Copyright 2008-2025.
@@ -42,46 +42,23 @@ else
     namehtmlhelpfile = '';
 end
 
-a=ver('matlab');
 
-if str2double(a.Version)>7.14
-    
-    if isempty(namehtmlhelpfile)
-        webFS([docroot '/FSDA/index.html'])
-    else
-        
-        [~,~,ext]=fileparts(namehtmlhelpfile);
-        
-        if isempty(ext)
-            namehtmlhelpfile=[namehtmlhelpfile '.html'];
-        elseif ~strcmp(ext,'.html')
-            error('FSDA:docsearchFS','Wrong file extension. Extension must be html')
-        end
-        webFS([docroot '/FSDA/' namehtmlhelpfile])
-    end
-    
+if isempty(namehtmlhelpfile)
+    onlinePage='https://rosa.unipr.it/FSDA/index.html';
 else
-    % If installed version of MATLAB is 2012a or older, matlab function web
-    % is called
-    FileWithFullPath=which('docsearchFS.m');
-    [pathFSDAstr]=fileparts(FileWithFullPath);
-    fsep=filesep;
-    
-    if isempty(namehtmlhelpfile)
-        outputOFHtmlHelpFile=[pathFSDAstr fsep 'helpfiles' fsep 'FSDA\index.html'];
-        web(outputOFHtmlHelpFile);
-        
-    else
-        [~,~,ext]=fileparts(namehtmlhelpfile);
-        if isempty(ext)
-            outputOFHtmlHelpFile=[pathFSDAstr fsep 'helpfiles' fsep 'FSDA' filesep namehtmlhelpfile '.html'];
-        else
-            outputOFHtmlHelpFile=[pathFSDAstr fsep 'helpfiles' fsep 'FSDA' filesep namehtmlhelpfile];
-        end
-        webFS(outputOFHtmlHelpFile);
+
+    [~,~,ext]=fileparts(namehtmlhelpfile);
+
+    if isempty(ext)
+        namehtmlhelpfile=[namehtmlhelpfile '.html'];
+    elseif ~strcmp(ext,'.html')
+        error('FSDA:docsearchFS','Wrong file extension. Extension must be html')
     end
-    
-    
+
+    onlinePage=['https://rosa.unipr.it/FSDA/' namehtmlhelpfile];
+
+
 end
 
+web(onlinePage)
 end
