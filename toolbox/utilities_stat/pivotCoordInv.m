@@ -39,9 +39,9 @@ function [Xback] = pivotCoordInv(Xilr,varargin)
 % Filzmoser, P., Hron, K. and Templ, M. (2018), "Applied Compositional Data
 % Analysis". Springer, Cham.
 %
-% Atkinson, A.C., Riani,M., Corbellini,A., Perrotta D., and Todorov,V.
-% (2024), Applied Robust Statistics through the Monitoring Approach,
-% Heidelberg: Springer Nature.
+% Atkinson, A. C., Riani, M., Corbellini, A., Perrotta, D., & Todorov, V. (2025).
+% "Robust statistics through the monitoring approach: Applications in
+% regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
 %
 % Copyright 2008-2025.
 % Written by FSDA team
