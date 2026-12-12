@@ -1141,8 +1141,9 @@ beforemetacontent=['<meta content="refpage" name="chunktype">\r' ...
     '<meta content="'];
 
 [startIndex] = regexp(fstring,'%');
-% startIndex(2)-3 because there is also the carriage return
-purpose=fstring(startIndex(1)+1:startIndex(2)-3);
+% The line ending was normalized to one carriage return. Exclude it and the
+% '%' that starts the following comment line.
+purpose=fstring(startIndex(1)+1:startIndex(2)-2);
 purposeHTML=escapeHTMLAttribute(purpose);
 
 if webhelp == true
@@ -1514,7 +1515,12 @@ else
 
     else
         sintax{j}=[name strinputarg ')'];
-        sintax{j+1}=[name strinputarg ',Name,Value)'];
+        if length(strinputarg)>1
+            sintax{j+1}=[name strinputarg ',Name,Value)'];
+        else
+            % There are no required inputs before varargin.
+            sintax{j+1}=[name strinputarg 'Name,Value)'];
+        end
     end
     j=j+2;
 end
