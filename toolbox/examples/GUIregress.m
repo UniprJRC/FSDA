@@ -194,7 +194,7 @@ function out = GUIregress(x,y, varargin)
 %}
 
 %{
-    %% Example of linear and power interpolation.
+    % Example of linear and power interpolation.
     close all
     % Time series....,  (See ex 4.26 of [CMR])   
     xb=1:8;
@@ -213,6 +213,7 @@ function out = GUIregress(x,y, varargin)
 
 %{
     %% Use of option inferential.
+    % close all
     % In a survey on pollution, we want to verify whether the content of a
     % certain pollutant in the air, expressed in micrograms per cubic meter
     % (Y) is linked to the number of manufacturing companies with more than
