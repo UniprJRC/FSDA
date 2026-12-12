@@ -38,7 +38,7 @@
 %   simdataset       - Simulates and-or contaminates a dataset given the parameters of a finite mixture model with Gaussian components - CLUS-MixSim    - 2026 Dec 02
 %   simdatasetreg    - Simulates a regression dataset given the parameters of a mixture regression model                               - CLUS-MixSim    - 2026 Dec 02
 %   tclust           - Computes trimmed clustering with scatter restrictions                                                           - CLUS-RobClaMULT- 2026 Dec 02
-%   tclust_pcc       - Tclust computes trimmed clustering with scatter restrictions                                                    - CLUS-RobClaMULT- 2026 Dec 05
+%   tclustcpc       - Tclust computes trimmed clustering with scatter restrictions                                                    - CLUS-RobClaMULT- 2026 Dec 05
 %   tclusteda        - Computes tclust for a series of values of the trimming factor                                                   - CLUS-RobClaMULT- 2026 Dec 02
 %   tclustIC         - Computes tclust for different number of groups k and restriction factors c                                      - CLUS-RobClaMULT- 2026 Dec 02
 %   tclustICgpcm     - Computes tclust for different number of groups k and restr. factors $c_{det}$ and $c_{shw}$                     - CLUS-RobClaMULT- 2026 Dec 02
