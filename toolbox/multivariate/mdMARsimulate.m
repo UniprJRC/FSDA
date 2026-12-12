@@ -135,8 +135,8 @@ function [Ymar,out] = mdMARsimulate(Y,varargin)
 %
 %  References:
 %
-%  Little, R.J.A. and Rubin, D.B. (2019), "Statistical Analysis with Missing
-%  Data", 3rd edition, Wiley.
+% Little, R. J. A., & Rubin, D. B. (2019). Statistical Analysis with
+% Missing Data (3rd ed.). Hoboken, NJ: John Wiley & Sons.
 %
 %  Rubin, D.B. (1976), Inference and missing data, "Biometrika", Vol. 63,
 %  pp. 581-592.

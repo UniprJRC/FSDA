@@ -74,7 +74,7 @@ function tuna(varargin)
 
 
 %{
-    %% tuna with no input argument.
+    % tuna with no input argument.
     % Check whether the latest version of FSDA is installed.
     tuna()
 %}
@@ -304,3 +304,4 @@ if strcmp(selection, 'OK')
     end
 end
 end
+%FScategory:UTIGEN
