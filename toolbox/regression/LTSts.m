@@ -776,8 +776,8 @@ function [out, varargout] = LTSts(y,varargin)
     % t=11, t=12, ..., t=T-10.
     model.lshift=11:T-10;
     out=LTSts(y,'model',model,'plots',1);
-    % Using the notation of the paper RPRH: A=1, B=1, G=0 and $\delta_1>0$.
-    str=strcat('A=1, B=0, G=0, $\delta_2=',num2str(out.posLS),'$');
+    % Using the notation of the paper RPRH: A=1, B=1, G=0 and $\delta_2>0$.
+    str=strcat('A=1, B=1, G=0, $\delta_2=',num2str(out.posLS),'$');
     title(findobj(gcf,'-regexp','Tag','LTSts:ts'),str,'interpreter','latex');
 %}
 
