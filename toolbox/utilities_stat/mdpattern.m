@@ -12,14 +12,15 @@ function [Mispat,tMisAndOut] = mdpattern(Y, varargin)
 %
 %  Required input arguments:
 %
-%     Y : data matrix (2D array)  table or timetable containing $n$
-%         observations on $v$ quantitative variables.
-%               Data Types - matrix, table or timetable.
+%     Y : data matrix (2D array). Numeric matrix table or timetable.
+%         Input data containing $n$ observations on $v$ quantitative
+%         variables.
+%         Data Types - single | double | table | timetable.
 %
 %  Optional input arguments:
 %
 %
-%       Lc   :  Vector of column labels. Cell array of charaters or String array.
+%       Lc   :  Vector of column labels. Cell array of characters or String array.
 %               Lc contains the labels of the columns of the input
 %               array Y. This option is unnecessary if Y is a
 %               table, because in this case Lc=X.Properties.VariableNames;

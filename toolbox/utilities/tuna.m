@@ -24,7 +24,7 @@ function tuna(varargin)
 %                       The name of the toolbox which appears in the first
 %                       column of the table which is
 %                       queried using matlab.addons.installedAddons.
-%                       if this positinal argument is not specified or if
+%                       if this positional argument is not specified or if
 %                       it is empty we use 'FSDA'
 %                       Example - 'PIVlab'
 %                       Data Types - char or string scalar or empty.
@@ -49,7 +49,7 @@ function tuna(varargin)
 %                      the installed version is not the latest, a modal dialog
 %                      notifies the user and the installed/latest versions are
 %                      echoed to the Command Window. If gui is false no dialog is
-%                      shown: nothing is displayed when the toolbox is up to date,
+%                      shown (nothing is displayed when the toolbox is up to date),
 %                      an update notice is written to the Command Window when it is
 %                      not, and a failure to reach GitHub is non-fatal. Use
 %                      gui=false for unattended checks (e.g. at session startup).

@@ -905,7 +905,7 @@ function out = mdJJtest(Y, varargin)
 %}
 
 %{
-    % Example 5: e input is a table.
+    % Example 5: the input is a table.
     rng(50)
     Y = randn(300,4);
     Y(rand(size(Y))<0.15) = NaN;
