@@ -1,6 +1,5 @@
 function [out , varargout]  = tclustcpc(Y,k,alpha,restrfactor,varargin)
-%tclustcpc performs robust trimmed clustering with optional common
-% principal component constraints on the cluster scatter matrices.
+%tclustcpc performs tclust with optional common principal component constraints
 %
 %<a href="matlab: docsearchFS('tclustcpc')">Link to the help function</a>
 %
