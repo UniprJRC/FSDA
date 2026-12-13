@@ -11,10 +11,12 @@ function mltbxFile = buildLocalMLTBX(opts)
 %      untracked, ignored and uncommitted files of the working copy (for
 %      example helpfiles/FSDAweb or tests-* folders) are NOT packaged;
 %   2. restore the default MATLAB path for the duration of the build;
-%   3. set GITHUB_RELEASE_TAG to Version;
-%   4. run the "toolbox" task (and its "doc" dependency) of the cloned
+%   3. remove from the clone the folders listed in the section "Folders
+%      excluded from the local package" below;
+%   4. set GITHUB_RELEASE_TAG to Version;
+%   5. run the "toolbox" task (and its "doc" dependency) of the cloned
 %      buildfile.m;
-%   5. copy the resulting FSDA.mltbx to OutputFolder.
+%   6. copy the resulting FSDA.mltbx to OutputFolder.
 %
 % The packaged FSDA files are identical to those of the GitHub build,
 % except the files that builddocsearchdb writes in every build (doc search
@@ -24,6 +26,9 @@ function mltbxFile = buildLocalMLTBX(opts)
 % packageToolbox stores the apps as extracted code and adds README.md and
 % resources/*.json. compareMLTBX takes these format differences into
 % account when it compares the local package with a GitHub one.
+% The folders in excludedFolders (see below) are not in the local package;
+% unless createMLTBX excludes them too, compareMLTBX reports their files as
+% present only in the GitHub package.
 %
 % Optional input arguments (name-value pairs):
 %
@@ -54,6 +59,15 @@ arguments
     opts.RepoRoot (1,1) string = ""
     opts.KeepClone (1,1) logical = false
 end
+
+%% Folders excluded from the local package
+% Paths relative to the root of the FSDA repository, with "/" as separator.
+% Each folder is deleted from the temporary clone before the build, so that
+% neither the doc task nor createMLTBX sees it. Add a line to exclude
+% another folder.
+excludedFolders = [
+    "toolbox/helpfiles/includes"
+    ];
 
 %% Locate the repository and the commit to build
 if opts.RepoRoot == ""
@@ -110,6 +124,7 @@ oldTag = getenv('GITHUB_RELEASE_TAG');
 cleanup = onCleanup(@() restoreEnvironment(oldPath, oldFolder, oldTag, ...
     cloneRoot, ~opts.KeepClone));
 runGit(cloneRoot, "checkout --quiet --detach " + sha);
+removeExcludedFolders(cloneRoot, excludedFolders);
 restoredefaultpath
 setenv('GITHUB_RELEASE_TAG', char(opts.Version));
 
@@ -144,6 +159,21 @@ function out = runGit(folder, args)
 out = strtrim(string(out));
 if status ~= 0
     error('FSDA:buildLocalMLTBX:GitFailed', 'git %s failed:\n%s', args, out);
+end
+end
+
+function removeExcludedFolders(cloneRoot, excludedFolders)
+% Delete the excluded folders from the clone (never from the working copy)
+for i = 1:numel(excludedFolders)
+    parts = split(excludedFolders(i), "/");
+    folder = fullfile(cloneRoot, parts{:});
+    if isfolder(folder)
+        rmdir(folder, 's');
+        fprintf('Excluded from the package: %s\n', excludedFolders(i));
+    else
+        warning('FSDA:buildLocalMLTBX:ExcludedFolderMissing', ...
+            'Excluded folder not found in commit: %s', excludedFolders(i));
+    end
 end
 end
 
