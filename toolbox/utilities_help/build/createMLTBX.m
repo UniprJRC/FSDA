@@ -1,5 +1,25 @@
-function createMLTBX 
+function [foldersToRemove, filesToRemove] = createMLTBX(opts)
 %% Create toolbox file for FSDA, both locally and in a CI action
+%
+% The folders and files left out of FSDA.mltbx are listed in the local
+% function excludedFromPackage at the end of this file. The same lists are
+% used by the GitHub release (buildtool toolbox on the runner) and by
+% buildLocalMLTBX (buildtool localRelease), which runs this file of the
+% commit being built.
+%
+% createMLTBX(ListExclusionsOnly=true) builds nothing: it only returns
+% these lists (paths relative to the toolbox folder, with filesep as
+% separator). buildtool releaseToGithub uses them to check the package
+% built locally before it pushes the tag.
+
+arguments
+    opts.ListExclusionsOnly (1,1) logical = false
+end
+
+[foldersToRemove, filesToRemove] = excludedFromPackage;
+if opts.ListExclusionsOnly
+    return
+end
 
 % Specify the version number, please use the format 'major.minor.revision'
 % During a github build this will be taken from github.ref_name and stored
@@ -47,49 +67,10 @@ uuid = '20669fbc-61ca-4050-bc87-575422f4c0b8';
 
 options = matlab.addons.toolbox.ToolboxOptions(FSDAroot, uuid);
 
-% Firstly there are a set of folders in this repository that we do not want
-% in the packaged toolbox - remove those using a helper function
-options = removeFoldersFromToolboxPackage(options, [ ...
-    ".buildtool"
-    ".circleci"
-    ".git"
-    ".github"
-    "_automation_tools"
-    "_development"
-    "_TODO"
-    "bin"
-    "docker"
-    % The HTML help pages and their images are available online only
-    % (https://rosa.unipr.it/FSDA); MATLAB Help uses the pointer pages
-    % in helpfiles/pointersHTML, which redirect to them.
-    "helpfiles" + fsep + "FSDA"
-    "helpfiles" + fsep + "XML"
-    "utilities_help" + fsep + "build"
-    "Univ"
-    ]);
-
-% Secondly there are a set of files in this repository that we do not want
-% in the packaged toolbox - remove those using a helper function
-% some of them to be discussed with Bensingh snd Rob
-options = removeFilesFromToolboxPackage(options, [...
-    ".gitattributes"
-    ".gitignore"
-    ".travis.yml"
-    "azure-pipelines.yml"
-    "buildfile.m"
-    "CODE_OF_CONDUCT.md"
-    "CONTRIBUTING.md"
-    "copyright.md"
-    "defaultToolboxPackageConf.prj"
-    "license.md"
-    "examples" + fsep + "examples_categorical.mlx"
-    "examples" + fsep + "examples_multivariate.mlx"
-    "examples" + fsep + "examples_regression.mlx"
-    "examples" + fsep + "examples_MixSim.mlx"
-    "FSDA.prj"
-    "README.md"
-    "utilities_help" + fsep + "FlowChart.pptx"
-    ]);
+% Leave out the folders and the files listed in excludedFromPackage (at
+% the end of this file)
+options = removeFoldersFromToolboxPackage(options, foldersToRemove);
+options = removeFilesFromToolboxPackage(options, filesToRemove);
 
 
 % Define the paths that we want to add to an installed MATLAB path
@@ -214,4 +195,58 @@ filesToRemove = root + filesep + filesToRemove;
 % that case
 itemsToRemove = matches(options.ToolboxFiles, filesToRemove);
 options.ToolboxFiles(itemsToRemove) = [];
+end
+
+function [foldersToRemove, filesToRemove] = excludedFromPackage
+% Folders and files of the toolbox folder that are NOT packaged in
+% FSDA.mltbx (paths relative to the toolbox folder). Add a line to leave
+% out another folder or file.
+fsep = filesep;
+
+% Firstly there are a set of folders in this repository that we do not want
+% in the packaged toolbox
+foldersToRemove = [ ...
+    ".buildtool"
+    ".circleci"
+    ".git"
+    ".github"
+    "_automation_tools"
+    "_development"
+    "_TODO"
+    "bin"
+    "docker"
+    % The HTML help pages and their images are available online only
+    % (https://rosa.unipr.it/FSDA); MATLAB Help uses the pointer pages
+    % in helpfiles/pointersHTML, which redirect to them.
+    "helpfiles" + fsep + "FSDA"
+    % Style sheets, fonts and scripts of the HTML help pages, which are
+    % online only (see above)
+    "helpfiles" + fsep + "includes"
+    "helpfiles" + fsep + "XML"
+    "utilities_help" + fsep + "build"
+    "Univ"
+    ];
+
+% Secondly there are a set of files in this repository that we do not want
+% in the packaged toolbox
+% some of them to be discussed with Bensingh snd Rob
+filesToRemove = [...
+    ".gitattributes"
+    ".gitignore"
+    ".travis.yml"
+    "azure-pipelines.yml"
+    "buildfile.m"
+    "CODE_OF_CONDUCT.md"
+    "CONTRIBUTING.md"
+    "copyright.md"
+    "defaultToolboxPackageConf.prj"
+    "license.md"
+    "examples" + fsep + "examples_categorical.mlx"
+    "examples" + fsep + "examples_multivariate.mlx"
+    "examples" + fsep + "examples_regression.mlx"
+    "examples" + fsep + "examples_MixSim.mlx"
+    "FSDA.prj"
+    "README.md"
+    "utilities_help" + fsep + "FlowChart.pptx"
+    ];
 end
