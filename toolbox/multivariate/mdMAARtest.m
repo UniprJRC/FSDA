@@ -468,7 +468,7 @@ function out = mdMAARtest(Y, varargin)
 %
 %
 %
-%  See also: mdEM, mdImputeStochastic, mdMCARtest, mdLittletest, mdJJtest
+%  See also: mdEM, mdImputeStochastic, mdMDPtest, mdLittletest, mdJJtest
 %
 %  References:
 %

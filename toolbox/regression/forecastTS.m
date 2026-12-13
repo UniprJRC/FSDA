@@ -1,5 +1,5 @@
 function [outFORE] = forecastTS(outEST,varargin)
-%Forecast for a time series with trend, time varying seasonal, level shift and irregular component
+%forecastTS produces forecast for a time series fitted with LTSts
 %
 %<a href="matlab: docsearchFS('forecastTS')">Link to the help function</a>
 %

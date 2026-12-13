@@ -108,57 +108,37 @@ function strFormatted = wraptextFS(str, varargin)
 %{
     %% wraptextFS with all default options.
     str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-        Newstr=wraptextFS(str)
-    end
+    Newstr=wraptextFS(str)
 %}
 
 %{
     % start text in column 3 and put percentage sign at the beginning of
     % each line.
     str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-        Newstr=wraptextFS(str,'comment',true,'startcolumn',3)
-    end
+    Newstr=wraptextFS(str,'comment',true,'startcolumn',3)
 %}
 
 %{
     % Example of specification of startcolumn and text width.
     % Start text in column 5, the maximum text width is 40.
     str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-        Newstr=wraptextFS(str,'comment',true,'startcolumn',10,'width',40)
-    end
+    Newstr=wraptextFS(str,'comment',true,'startcolumn',10,'width',40)
 %}
 
 %{
     % Add an indentation for first line.
     str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-        Newstr=wraptextFS(str,'comment',true,'startcolumn',10,'width',40,'firstline',true)
-    end
+    Newstr=wraptextFS(str,'comment',true,'startcolumn',10,'width',40,'firstline',true)
 %}
 
 
 %{
    % Use the width of command window.
     str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-        startcolumn=10;
-        cms = get(0,'CommandWindowSize');
-        width = cms(1)-10;
-        Newstr=wraptextFS(str,'comment',false,'startcolumn',startcolumn,'width',width)
-    end
+    startcolumn=10;
+    cms = get(0,'CommandWindowSize');
+    width = cms(1)-10;
+    Newstr=wraptextFS(str,'comment',false,'startcolumn',startcolumn,'width',width)
 %}
 
 %{
@@ -171,59 +151,45 @@ function strFormatted = wraptextFS(str, varargin)
     startcolumn=12;
     width=60;
     str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-       Newstr=wraptextFS(str,'comment',comment,'startcolumn',startcolumn,'width',width);
-    end
+    Newstr=wraptextFS(str,'comment',comment,'startcolumn',startcolumn,'width',width);
 %}
 
 %{ 
     % Example of use of option code.
-    str='Paene insularum, Sirmio, insularumque ocelle, quascumque in liquentibus stagnis marique vasto fert uterque Neptunus, quam te libenter quamque laetus inviso, vix mi ipse credens Thuniam atque Bithunos liquisse campos et videre te in tuto. o quid solutis est beatius curis, cum mens onus reponit, ac peregrino labore fessi venimus larem ad nostrum, desideratoque acquiescimus lecto? hoc est quod unum est pro laboribus tantis. salve, o venusta Sirmio, atque ero gaude gaudente, vosque, o Lydiae lacus undae, ridete quidquid est domi cachinnorum.';
-    if verLessThan('matlab','8.1') ==1
-        warning('This function uses routine strjoin and works just with Matlab >=2013a')
-    else
-        out=xmlreadFS('tclust');
-        ii=2;
-        startcolumnEx=5;
-        endcolumn=60;
-        Ex=out.Ex;
-        comment=struct;
-        comment.commentsign='%';
-        comment.startcolumn=startcolumnEx;
-        endcolumnEx=60;
-        i=2; jj=3;
-        Exi=strtrim(Ex{i,jj});
-        Exi{3,1}='%                        This is an example with extra spaces on the left which are trimmed';
-        Exi{10,1}='for i=1:10';
-        Exi{11,1}='    disp(i)';  
-        % In this case the extra space on the left is wanted and it is not deleted
-        Exi{12,1}='end';
-
-        Eximod=Exi;
-        for ii=1:size(Exi,1)
-            % We must check whether it is comment or not
-            % If it is a comment if the first character is symbol %
-            Exii=Exi{ii,1};
-            if ~isempty(Exii)
-                if strcmp(Exii(1),'%')
-                    % In this case strtrim is invoked inside wraptextFS (code is
-                    % false)
-                    descriFormatted=wraptextFS( Exii(2:end),'startcolumn',startcolumnEx,'endcolumn',endcolumn,'firstline',false,'comment',comment,'code',false);
-                else
-                    descriFormatted=wraptextFS( Exii,'startcolumn',startcolumnEx,'endcolumn',endcolumnEx,'firstline',false,'comment',false,'code',true);
-                end
-            end
-            Eximod{ii,1}=descriFormatted;
+    % The cell Exi contains lines of MATLAB code: comments (lines which
+    % begin with symbol %) and instructions. Comments are wrapped and
+    % their extra spaces on the left are trimmed (option code is false),
+    % while the indentation of the instructions is kept (option code is
+    % true).
+    Exi={'% Generate 100 observations from the standard normal distribution and display the square of the first ten observations.'
+        'rng(1)'
+        'y=randn(100,1);'
+        '%                        This is a comment with extra spaces on the left which are trimmed'
+        'for i=1:10'
+        '    disp(y(i)^2)'
+        'end'};
+    % In the instruction inside the loop the extra space on the left is
+    % wanted and it is not deleted.
+    startcolumnEx=5;
+    endcolumn=60;
+    comment=struct;
+    comment.commentsign='%';
+    comment.startcolumn=startcolumnEx;
+    Eximod=cell(size(Exi));
+    for ii=1:size(Exi,1)
+        Exii=Exi{ii,1};
+        if strcmp(Exii(1),'%')
+            % Comment: strtrim is invoked inside wraptextFS (code is false)
+            Eximod{ii,1}=wraptextFS(Exii(2:end),'startcolumn',startcolumnEx,'endcolumn',endcolumn,'firstline',false,'comment',comment,'code',false);
+        else
+            % Instruction: the indentation is kept (code is true)
+            Eximod{ii,1}=wraptextFS(Exii,'startcolumn',startcolumnEx,'endcolumn',endcolumn,'firstline',false,'comment',false,'code',true);
         end
-
-        % Before formatting
-        disp(Exi)
-        % After formatting
-        disp([Eximod{:}])
     end
-
+    % Before formatting
+    disp(char(Exi))
+    % After formatting
+    disp([Eximod{:}])
 %}
 
 %% Beginning of code 

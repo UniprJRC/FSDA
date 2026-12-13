@@ -30,10 +30,8 @@ function [FilesWithProblems,OUT,InputCell]=publishFSallFiles(InputCell,varargin)
 %             as the comma-separated pair consisting of 'outputDir' and the
 %             full path. You must specify the full path as a string, for
 %             example 'C:\PublishedOutput'.
-%             if input option webhelp is false the default value, '',
-%             specifies the (FSDA root)\helpfiles\FSDA path,
-%             else if the input option webhelp is true the default value,
-%             '', specifies the (FSDA root)\helpfiles\FSDAweb path,
+%             The default value, '', specifies the
+%             (FSDA root)\helpfiles\FSDAweb path,
 %             Remark - outputDir must be a valid path.
 %             Example - 'outputDir','C:'
 %             Data Types - string
@@ -44,32 +42,14 @@ function [FilesWithProblems,OUT,InputCell]=publishFSallFiles(InputCell,varargin)
 %             consisting of 'outputDir' and the full path. You must specify
 %             the full path as a string, for example
 %             'C:\PublishedOutput'.
-%             if input option webhelp is false the default value, '',
-%             specifies the "(FSDA root)\helpfiles\FSDA\images" path,
-%             else if the input option webhelp is true the default value,
-%             '', specifies the "(FSDA root)\helpfiles\FSDAweb\images"
-%             path.
+%             The default value, '', specifies the
+%             "(FSDA root)\helpfiles\FSDAweb\images" path.
 %             Remark - if imageDir is not specified but outputDir is
 %             specified images will be saved into the same folder of the
 %             HTML output file
 %             Remark - imagesDir must be a valid path.
 %             Example - 'imagesDir','C:'
 %             Data Types - string
-%
-% webhelp :   Option to create the website version of each HTML help file.
-%             Logical. This selects the web header and web output paths.
-%             The shared FSDA search assets and index are prepared by the
-%             website build routine, not by this function.
-%             Use 'outputDir' and 'imagesDir' different from the local-help
-%             folders to avoid overwriting local help files.
-%             Default values for 'outputDir' and 'imagesDir' are these namepairs: 
-%             'outputDir','(FSDA root) filesep helpfiles filesep FSDAweb'
-%             'imagesDir','(FSDA root) filesep helpfiles filesep FSDAweb filesep images'
-%             It is worth noting that setting up folders different from default
-%             values, implies that the user should manually create the path.
-%             The default value of webhelp is false.
-%             Example - 'webhelp',true
-%             Data Types - logical
 %
 %ErrWrngSeeAlso: Option to check links in the see also part. Logical.
 %            If ErrWrngSeeAlso is true publishFS checks whether the strings
@@ -153,7 +133,7 @@ function [FilesWithProblems,OUT,InputCell]=publishFSallFiles(InputCell,varargin)
 % % / = Unix
 fsep=filesep;
 
-% Write output file in subfolder \(FSDAroot)\helpfiles\FSDA
+% Write output file in subfolder \(FSDAroot)\helpfiles\FSDAweb
 FileWithFullPath=which('docsearchFS.m');
 [pathFSDAstr]=fileparts(FileWithFullPath);
 
@@ -166,27 +146,13 @@ msg=true;
 if nargin>1
     [varargin{:}] = convertStringsToChars(varargin{:});
     UserOptions=varargin(1:2:length(varargin));
-    checklms2 = strcmp(UserOptions,'webhelp');
-    if sum(checklms2)
-        webhelp = varargin{2*find(checklms2)};
-    else
-        webhelp=false;
-    end
-else
-    webhelp=false;
 end
-
-if webhelp == false
-    outputDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDA'];
-    imagesDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDA' fsep 'images'];
-else
-    outputDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb'];
-    imagesDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb' fsep 'images'];
-end
+outputDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb'];
+imagesDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb' fsep 'images'];
 
 if nargin>1
     options=struct('evalCode',evalCode,'write2file',write2file,...
-       'webhelp',webhelp,'outputDir',outputDir,'imagesDir',imagesDir,...
+       'outputDir',outputDir,'imagesDir',imagesDir,...
        'ErrWrngSeeAlso',ErrWrngSeeAlso,'msg',msg);
     
     [varargin{:}] = convertStringsToChars(varargin{:});
@@ -208,7 +174,6 @@ if nargin>1
     % set the options chosen by the user
     evalCode=options.evalCode;
     write2file=options.write2file;
-    webhelp=options.webhelp;
     outputDir=options.outputDir;
     imagesDir=options.imagesDir;
     ErrWrngSeeAlso=options.ErrWrngSeeAlso;
@@ -255,7 +220,7 @@ for i=1:nfiles
         %out=publishFS(InputCell{i,1},'evalCode',evalCode,'write2file',write2file);
         
         out=publishFS(InputCell{i,1},'evalCode',evalCode,'Display',Display,...
-        'webhelp',webhelp,'outputDir',outputDir,...
+        'outputDir',outputDir,...
         'imagesDir',imagesDir,'write2file',write2file,'ErrWrngSeeAlso',ErrWrngSeeAlso);
         % Store output cell out inside OUT
         OUT{i}=out;

@@ -807,7 +807,7 @@ function out = mdJJtest(Y, varargin)
 %  distinguish MCAR from MNAR. Consequently, a nonsignificant result does
 %  not establish MCAR and does not rule out an MNAR mechanism.
 %
-%  See also: mdEM, mdImputeStochastic, mdLittletest, mdMCARtest
+%  See also: mdEM, mdImputeStochastic, mdLittletest, mdMDPtest
 %
 %  References:
 %
@@ -905,7 +905,7 @@ function out = mdJJtest(Y, varargin)
 %}
 
 %{
-    % Example 5: e input is a table.
+    % Example 5: the input is a table.
     rng(50)
     Y = randn(300,4);
     Y(rand(size(Y))<0.15) = NaN;

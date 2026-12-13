@@ -1,15 +1,14 @@
-function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
-%tclust computes trimmed clustering with scatter restrictions
+function [out , varargout]  = tclustcpc(Y,k,alpha,restrfactor,varargin)
+%tclustcpc performs tclust with optional common principal component constraints
 %
-%<a href="matlab: docsearchFS('tclust_pcc')">Link to the help function</a>
+%<a href="matlab: docsearchFS('tclustcpc')">Link to the help function</a>
 %
-%   tclust partitions the points in the n-by-v data matrix Y
-%   into k clusters.  This partition minimizes the trimmed sum, over all
-%   clusters, of the within-cluster sums of point-to-cluster-centroid
-%   distances.  Rows of Y correspond to points, columns correspond to
-%   variables. tclust returns inside structure out an n-by-1 vector idx
-%   containing the cluster indices of each point.  By default, tclust uses
-%   (squared), possibly constrained, Mahalanobis distances.
+%   tclustcpc partitions the observations in the n-by-v data matrix Y
+%   into k clusters, estimating their centroids and scatter matrices
+%   under the specified restrictions. The 'cpc' option can constrain
+%   one or more principal directions to be common to all k clusters.
+%   Rows of Y correspond to observations and columns correspond to
+%   variables. Observations excluded by trimming are treated as outliers.
 %
 %
 %  Required input arguments:
@@ -611,6 +610,14 @@ function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
 % then 10 per cent of the iterations do not converge, a warning message is
 % issued, indicating that nsamp has to be increased.
 %
+% When option 'cpc' is positive, the specified number of eigenvector
+% directions are constrained to be common to all k cluster scatter
+% matrices. By default, these directions are selected using the
+% trimming-weighted pooled scatter matrix. The cluster centroids remain
+% cluster-specific, and the eigenvalues continue to be estimated subject
+% to the restrictions specified by restrfactor. See the descriptions of
+% options cpc and cpcmajor for further details.
+%
 % See also: tkmeans, tclustIC, tclusteda
 %
 % References:
@@ -625,7 +632,7 @@ function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
 %
 %
 %
-%<a href="matlab: docsearchFS('tclust_pcc')">Link to the help function</a>
+%<a href="matlab: docsearchFS('tclustcpc')">Link to the help function</a>
 %
 %$LastChangedDate::                      $: Date of the last commit
 
@@ -665,14 +672,14 @@ function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
     % empirical covariance of the classified points: the latter (the
     % default 'empirical') ignores every restriction by construction and
     % so cannot show whether cpc actually took effect. Note: this field
-    % is a tclust_pcc-only extension of the 'plots' struct; the plain
+    % is a tclustcpc-only extension of the 'plots' struct; the plain
     % tclust call below (out1, no cpc restriction to show) just uses the
     % ordinary 'ellipse' overlay.
     out1 = tclust(Y,k,alpha,restrfactor,'plots','ellipse');
     title('Standard tclust (no common axis)','Interpreter','Latex');
 
     plotsFitted = struct('type','ellipse','ellipsetype','fitted');
-    out2 = tclust_pcc(Y,k,alpha,restrfactor,'cpc',1,'plots',plotsFitted);
+    out2 = tclustcpc(Y,k,alpha,restrfactor,'cpc',1,'plots',plotsFitted);
     title('tclust with common major axis (cpc=1)','Interpreter','Latex');
 
     for j = 1:k
@@ -728,10 +735,10 @@ function [out , varargout]  = tclust_pcc(Y,k,alpha,restrfactor,varargin)
     alpha=0.15; k=2; restrfactor=1000;
 
     plotsFitted = struct('type','ellipse','ellipsetype','fitted');
-    outPlain = tclust_pcc(Y,k,alpha,restrfactor,'cpc',1,'plots',plotsFitted);
+    outPlain = tclustcpc(Y,k,alpha,restrfactor,'cpc',1,'plots',plotsFitted);
     title('tclust\_pc with cpc=1 (no cpcmajor)','Interpreter','Latex');
 
-    outMajor = tclust_pcc(Y,k,alpha,restrfactor,'cpc',1,'cpcmajor',true,'plots',plotsFitted);
+    outMajor = tclustcpc(Y,k,alpha,restrfactor,'cpc',1,'cpcmajor',true,'plots',plotsFitted);
     title('tclust\_pc with cpc=1, cpcmajor=true','Interpreter','Latex');
 
     for j=1:k
