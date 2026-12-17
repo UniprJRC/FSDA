@@ -71,6 +71,7 @@ function [H,AX,BigAx]=yXplot(y,X,varargin)
 %
 %           Note that the structure described above is automatically
 %           generated from function FSReda
+%       Data Types - single|double|table|struct
 %
 %
 %
@@ -2103,7 +2104,7 @@ end
         %
         % REMARK: this function is called by function yXplot
         %
-        % References:
+        % References
         %
         %   Atkinson and Riani (2000), Robust Diagnostic Regression Analysis,
         %   Springer Verlag, New York.
