@@ -31,6 +31,19 @@ A new possibility is to use `buildtool` feature inside MATLAB: to create a new r
 >> buildtool releaseToGithub(Version="8.7.1.0", Comment="This is a comment for the release")
 ```
 
+Before it creates and pushes the tag, `releaseToGithub` stops if tracked files have
+uncommitted changes (GitHub builds only the committed state). By default it also
+builds the package of `HEAD` on your computer, as GitHub does (see `localRelease`
+below), and stops if the build fails or if the package contains a folder or a file
+that `createMLTBX.m` excludes. To skip this local build:
+```
+>> buildtool releaseToGithub(Version="8.7.1.0", Comment="...", TestLocally=false)
+```
+
+The folders and files left out of `FSDA.mltbx` are listed in the local function
+`excludedFromPackage` at the end of `createMLTBX.m`: add a line there to leave out
+another one. The GitHub build and `localRelease` both use this list.
+
 
 
 This push of a git tag will trigger the `upload-artifact` workflow, since it specifies:
@@ -86,7 +99,8 @@ To check the procedure against a published release:
 # HTML help is online only
 
 `FSDA.mltbx` does not contain the HTML help pages and their images
-(`helpfiles/FSDA`, excluded in `createMLTBX.m`, like `helpfiles/XML`). They are
+(`helpfiles/FSDA`) nor their style sheets, fonts and scripts (`helpfiles/includes`):
+both are excluded in `createMLTBX.m`, like `helpfiles/XML`. They are
 published at https://rosa.unipr.it/FSDA. The toolbox keeps `helpfiles/pointersHTML`:
 one small page per function that redirects to the online page, indexed by
 `builddocsearchdb` so that MATLAB Help search still finds FSDA functions.

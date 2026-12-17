@@ -24,6 +24,9 @@ function mltbxFile = buildLocalMLTBX(opts)
 % packageToolbox stores the apps as extracted code and adds README.md and
 % resources/*.json. compareMLTBX takes these format differences into
 % account when it compares the local package with a GitHub one.
+% The folders and files left out of the package are those listed in
+% createMLTBX.m (local function excludedFromPackage) of the commit being
+% built, as in the GitHub build.
 %
 % Optional input arguments (name-value pairs):
 %
