@@ -516,7 +516,7 @@ function out=publishFS(file,varargin)
 %
 %         [8] A function-level toolbox dependency can be declared with a
 %         comment line "Required Toolboxes:" after References and before
-%         Copyright. Repeat the line to declare more than one toolbox.
+%         the copyright line. Repeat the line to declare more than one toolbox.
 %         The same annotation can be placed inside an example comment block
 %         to make the requirement specific to that example. Both
 %         "Required Toolboxes:" and "RequiredToolboxes:" are accepted.
