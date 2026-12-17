@@ -90,6 +90,8 @@ function [AR,RI,MI,HI]=RandIndexFS(c1,c2, noisecluster)
 % David Corney (2000) 	D.Corney@cs.ucl.ac.uk
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

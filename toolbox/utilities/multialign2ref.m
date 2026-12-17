@@ -103,6 +103,8 @@ function [Seqsaligned, WrngAlignment]= multialign2ref(refSeqs, Seqs2align, varar
 % References:
 %
 %
+% Required Toolboxes: Bioinformatics Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

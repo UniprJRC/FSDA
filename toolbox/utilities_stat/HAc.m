@@ -70,6 +70,8 @@ function [bdp,eff] = HAc(ctun,v,varargin)
 % Exploratory Data Analysis", Wiley, New York.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

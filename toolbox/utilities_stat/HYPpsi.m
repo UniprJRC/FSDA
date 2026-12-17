@@ -65,6 +65,8 @@ function psiHYP = HYPpsi(u, cktuning)
 % Riani, M., Cerioli, A., Atkinson, A.C. and Perrotta, D. (2014), Monitoring
 % Robust Regression, "Electronic Journal of Statistics", Vol. 8, pp. 646-677.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

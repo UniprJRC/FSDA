@@ -232,6 +232,8 @@ function [out , varargout] = MMregeda(y,X,varargin)
 % Acknowledgements:
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

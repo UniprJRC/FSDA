@@ -123,6 +123,8 @@ function Y = twdrnd(alpha,theta,delta,n)
 %
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

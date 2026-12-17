@@ -261,6 +261,8 @@ function out = mdLiYutest(Y, varargin)
 %  extension of analysis of variance", The Annals of Applied Statistics,
 %  Vol. 4, pp. 1034-1055.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

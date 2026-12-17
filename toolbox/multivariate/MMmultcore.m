@@ -130,6 +130,8 @@ function out = MMmultcore(Y,loc0,shape0,auxscale,varargin)
 % been completely redesigned, with considerable increase of the
 % computational performance.
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -87,6 +87,8 @@ function [S, Stable] = GowerIndex(Y, varargin)
 % This function has been written jointly with Professor Aurea Grane',
 % Universidad Carlos III de Madrid, Statistics Department.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

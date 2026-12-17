@@ -116,6 +116,8 @@ function r = mWNChygernd(m, w, n,    ntrials, accuracy)
 % Distribution, "Communications in Statistics - Simulation and
 % Computation", Vol. 37, pp. 258-273.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 %
 %<a href="matlab: docsearchFS('mWNChygernd')">Link to the help function</a>

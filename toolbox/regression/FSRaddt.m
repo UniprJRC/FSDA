@@ -224,6 +224,8 @@ function [out]=FSRaddt(y,X,varargin)
 % tests and the effect of masked outliers on model selection, "Biometrika",
 % Vol. 89, pp. 939-946.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

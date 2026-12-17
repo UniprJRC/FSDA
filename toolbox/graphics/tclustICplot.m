@@ -192,6 +192,8 @@ function tclustICplot(IC,varargin)
 % Hubert L. and Arabie P. (1985), Comparing Partitions, "Journal of
 % Classification", Vol. 2, pp. 193-218.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

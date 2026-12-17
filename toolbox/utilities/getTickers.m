@@ -94,6 +94,8 @@ function T = getTickers(varargin)
 %  7th Edition", Wiley, Hoboken.
 %
 %
+% Required Toolboxes: Text Analytics Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

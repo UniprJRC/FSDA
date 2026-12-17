@@ -315,6 +315,8 @@ function [out] = tclustkent(Y, k, alpha, restrfactor, varargin)
 %
 % See also: tclustvmf, tclust, sphereplot, Kentrnd, Kentcap, logKentpdf, KentMstep, restrKent, KentlogC
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

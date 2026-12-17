@@ -143,6 +143,8 @@ function out = dempk(Y, k, g, varargin)
 %   Pairwise Overlap, "Journal of Computational and Graphical Statistics",
 %   Vol. 25, pp. 66-90.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

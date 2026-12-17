@@ -134,6 +134,8 @@ function outFORE=forecastH(y,X,Z,varargin)
 % heteroskedastic regression, "Computational Statistics and Data Analysis",
 % Vol. 104, pp. 209-222, http://dx.doi.org/10.1016/j.csda.2016.07.002 [ART]
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

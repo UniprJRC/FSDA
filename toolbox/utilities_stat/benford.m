@@ -299,6 +299,8 @@ function out = benford(x, varargin)
 %
 % Acknowledgements:
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2026.
 % Written by FSDA team
 %

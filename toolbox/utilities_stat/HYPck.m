@@ -66,6 +66,8 @@ function [Anew,Bnew,d]=HYPck(c,k,A,B,d)
 % pp. 643-648 [HRR]
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

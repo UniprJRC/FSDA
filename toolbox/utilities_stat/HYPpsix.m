@@ -63,6 +63,8 @@ function psiHYPx = HYPpsix(u, cktuning)
 % "Journal of the American Statistical Association", Vol. 76, 
 % pp. 643-648. [HRR]
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -256,6 +256,8 @@ function [brushedUnits, BrushedUnits]=mdrplot(out,varargin)
 % "Robust statistics through the monitoring approach: Applications in
 % regression". Springer. https://doi.org/10.1007/978-3-031-88365-1
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

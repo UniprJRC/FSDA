@@ -88,6 +88,8 @@ function [F,Xi,bw] = kdebiv(X,varargin)
 % Techniques for Data Analysis", Oxford University Press.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -286,6 +286,8 @@ function [out]  = MixSim(k,v,varargin)
 % Eigenvalues and Eigenvectors, in Bauer, F.L. Eds, "Handbook for Automatic
 % Computation", Vol. 2, pp. 315-326, Springer.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

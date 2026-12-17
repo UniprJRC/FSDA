@@ -122,6 +122,8 @@ function [gamma1, gamma2, gamma3, kappa, beta, r, dq] = KentMstep(Y, w, kappa0, 
 %
 % See also: tclustkent, KentlogC, logKentpdf, restrKent, Kentrnd, Kentcap, sphereplot
 %
+% Required Toolboxes: Optimization Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

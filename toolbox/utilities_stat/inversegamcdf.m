@@ -88,6 +88,8 @@ function y = inversegamcdf(x,a,b,nocheck)
 %
 % https://en.wikipedia.org/wiki/Inverse-gamma_distribution
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

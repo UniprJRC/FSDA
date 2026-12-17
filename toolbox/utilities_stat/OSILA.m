@@ -45,6 +45,8 @@ function out=OSILA(X,k,alpha,n)
 % statistics in very large arrays." Computational Statistics, p. 1-26.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

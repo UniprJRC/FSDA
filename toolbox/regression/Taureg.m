@@ -235,6 +235,8 @@ function [out , varargout] = Taureg(y, X, varargin)
 % of the computational performance. Moreover in this function, there is the
 % possibility of choosing the rho (psi) function.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

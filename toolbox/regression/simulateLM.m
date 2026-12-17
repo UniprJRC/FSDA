@@ -167,6 +167,8 @@ function [out] = simulateLM(n,varargin)
 % Festschrift in Honor of R. Dennis Cook pp 17–41.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

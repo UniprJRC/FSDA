@@ -113,6 +113,8 @@ function add2yX(H,AX,BigAx,varargin)
 
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

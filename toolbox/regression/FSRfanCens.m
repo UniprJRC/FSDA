@@ -251,6 +251,8 @@ function [out]=FSRfanCens(y,X,varargin)
 % References:
 %
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

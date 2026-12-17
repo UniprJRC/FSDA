@@ -141,6 +141,8 @@ function [Ymar,out] = mdMARsimulate(Y,varargin)
 %  Rubin, D.B. (1976), Inference and missing data, "Biometrika", Vol. 63,
 %  pp. 581-592.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 %  Copyright 2008-2026.
 %  Written by FSDA team
 %

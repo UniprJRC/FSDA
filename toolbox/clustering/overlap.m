@@ -82,6 +82,8 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax] = overlap(k, v, Pi, Mu,
 % Davies, R. (1980), The distribution of a linear combination of
 % chi-square random variables, "Applied Statistics", Vol. 29, pp. 323-333.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -231,6 +231,8 @@ function out = mdTEM(Y, varargin)
 % Tallis, G. M. (1963). Elliptical and radial truncation in normal samples.
 % Annals of Mathematical Statistics, 34, 940-944.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

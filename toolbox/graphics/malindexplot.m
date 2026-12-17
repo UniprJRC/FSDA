@@ -236,6 +236,8 @@ function MCDenv=malindexplot(md,v,varargin)
 %   Rousseeuw P.J., Leroy A.M. (1987), "Robust regression and outlier
 %   detection", Wiley.
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

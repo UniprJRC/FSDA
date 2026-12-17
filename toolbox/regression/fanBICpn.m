@@ -223,6 +223,8 @@ function [out]=fanBICpn(outFSRfan, varargin)
 % Transformation: Review and Extensions, "Statistical Science", Vol. 36,
 % pp. 239-255, https://doi.org/10.1214/20-STS778
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

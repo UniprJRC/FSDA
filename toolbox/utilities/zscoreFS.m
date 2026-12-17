@@ -130,6 +130,8 @@ function [Z,mu,sigma] = zscoreFS(X,loc,scale,dim)
 %
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

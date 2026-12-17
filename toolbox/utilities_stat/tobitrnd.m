@@ -78,6 +78,8 @@ function r = tobitrnd(mu,sigma, left, right,   mm,nn,oo)
 % Variables, "Econometrica", 26, pp. 24-36.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

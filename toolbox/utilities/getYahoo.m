@@ -254,6 +254,8 @@ function [out]=getYahoo(ticker, varargin)
 %  "Valuation: Measuring and Managing the Value of Companies,
 %  7th Edition", Wiley, Hoboken.
 %
+% Required Toolboxes: Financial Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

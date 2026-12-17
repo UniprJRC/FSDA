@@ -318,6 +318,8 @@ function [out , varargout] = FSRBr(y, X, varargin)
 %
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

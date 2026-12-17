@@ -108,6 +108,8 @@ function [fre]=unibiv(Y,varargin)
 %       Riani, M., Zani S. (1997). An iterative method for the detection of
 %       multivariate outliers, "Metron", Vol. LV, pp. 101-117.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

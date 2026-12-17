@@ -70,6 +70,8 @@ function Nopt = OptimalCuttingFrequency(x,t)
 %Sanfelici, S., Toscano, G. (2024), The Fourier-Malliavin Volatility (FMVol) MATLAB toolbox, available on ArXiv.
 %
 %
+% Required Toolboxes: Econometrics Toolbox
+%
 % Copyright 2008-2023.
 % Written by FSDA team
 %

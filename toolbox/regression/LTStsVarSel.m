@@ -301,6 +301,8 @@ function [reduced_est, reduced_model, msgstr] = LTStsVarSel(y,varargin)
 % "Econometrics and Statistics". [RPRH]
 %
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

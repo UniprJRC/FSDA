@@ -745,6 +745,8 @@ function [out, varargout] = LTSts(y,varargin)
 % Monitoring of Many Time Series with Application to Fraud Detection,
 % "Econometrics and Statistics". [RPRH]
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by Marco Riani, Domenico Perrotta, Peter
 % Rousseeuw and Mia Hubert

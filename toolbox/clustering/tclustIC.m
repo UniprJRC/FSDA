@@ -361,6 +361,8 @@ function out  = tclustIC(Y,varargin)
 % Likelihoods, "Journal of Computational and Graphical Statistics", pp. 404-416,
 % https://doi.org/10.1080/10618600.2017.1390469
 %
+% Required Toolboxes: Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -109,6 +109,8 @@ function pval=barnardtest(N,varargin)
 % The FSDA team wishes to thank Dr. Ivano Azzini for the current implementation
 % of the Barnard test.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

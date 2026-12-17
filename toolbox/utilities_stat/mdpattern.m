@@ -129,6 +129,8 @@ function [Mispat,tMisAndOut] = mdpattern(Y, varargin)
 % Schafer, J.L. (1997). "Analysis of Incomplete Multivariate Data". London: Chapman & Hall.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

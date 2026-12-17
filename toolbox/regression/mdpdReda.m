@@ -179,6 +179,8 @@ function [out] = mdpdReda(y, X, varargin)
 %   pp. 43-56.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

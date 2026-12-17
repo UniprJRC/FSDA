@@ -90,6 +90,8 @@ function [h,Ntable] = balloonplot(N,varargin)
 % References:
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

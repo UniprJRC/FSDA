@@ -240,6 +240,8 @@ function [mdr,Un,BB,Bols,S2] = FSRmdr(y,X,bsb,varargin)
 % search for testing multiple outliers in regression, "Advances in Data
 % Analysis and Classification", Vol. 1, pp. 123-141.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

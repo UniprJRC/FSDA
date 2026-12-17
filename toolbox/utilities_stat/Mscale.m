@@ -78,6 +78,8 @@ function sc = Mscale(u, psifunc, initialsc, tol, maxiter)
 % Wiley. [equation 7.119,  p. 176].
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

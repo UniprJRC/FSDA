@@ -57,6 +57,8 @@ function [x,V,t] = Heston1D(T,n,parameters,rho,x0,V0)
 %
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

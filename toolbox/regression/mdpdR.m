@@ -188,6 +188,8 @@ function [out] = mdpdR(y, X, alpha, varargin)
 %   pp. 43-56.
 %
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

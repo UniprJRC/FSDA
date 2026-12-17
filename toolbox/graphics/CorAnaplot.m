@@ -466,6 +466,8 @@ function CorAnaplot(out,varargin)
 % CAR: A MATLAB Package to Compute Correspondence Analysis with Rotations,
 % "Journal of Statistical Software", Vol. 31.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

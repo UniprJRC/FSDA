@@ -71,6 +71,8 @@ function out = lga(X,k,varargin)
 % Grouping Using Orthogonal Regression, "Computational Statistics and Data
 % Analysis", Vol. 50, pp. 1287-1312.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

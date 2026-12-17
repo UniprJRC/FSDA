@@ -244,6 +244,8 @@ function [RAW,REW,varargout] = mcdeda(Y,varargin)
 % "Statistical Methods and Applications (with discussion)",
 % Vol. 27, pp. 559–587. [CRAC2018]
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -210,6 +210,8 @@ function [out]=FSM(Y,varargin)
 % and scatter, "Journal of Multivariate Analysis", Vol. 126,
 % pp. 167-183, http://dx.doi.org/10.1016/j.jmva.2013.12.010
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

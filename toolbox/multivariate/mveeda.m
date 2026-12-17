@@ -193,6 +193,8 @@ function [RAW,REW,varargout] = mveeda(Y,varargin)
 %
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

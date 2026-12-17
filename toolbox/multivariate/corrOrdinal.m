@@ -387,6 +387,8 @@ function out=corrOrdinal(N, varargin)
 % gkgammatst: Goodman-Kruskal's gamma test. URL address
 % http://www.mathworks.com/matlabcentral/fileexchange/42645-gkgammatst
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

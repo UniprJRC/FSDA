@@ -472,6 +472,8 @@ function [H,AX,BigAx] = spmplot(Y,varargin)
 % Zeileis, A., and Murrell, P. (2023), Coloring in R's blind spot. The R
 % Journal, v. 15, pp. 240–256, https://doi.org/10.32614/RJ-2023-071
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -474,6 +474,8 @@ function [out] = tclustvmf(Y,k,alpha,restrfactor,varargin)
 %
 % See also: tclust, tkmeans, tclustkent, sphereplot, sphereprojplot, vMFrnd, logvMFpdf, vMFkappa, restrKappa, vMFlogC, vMFcap
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

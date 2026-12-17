@@ -377,6 +377,8 @@ function [H,AX,BigAx]=yXplot(y,X,varargin)
 %
 % See also: spmplot, mdrplot, fanplotFS, resfwdplot, add2yX
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

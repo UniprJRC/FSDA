@@ -228,6 +228,8 @@ function biplotFS(Y,varargin)
 % References:
 %
 %
+% Required Toolboxes: Image Processing Toolbox, Mapping Toolbox, Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox, Text Analytics Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

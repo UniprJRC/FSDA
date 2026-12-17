@@ -327,6 +327,8 @@ function outCTLnew=ctlcurvesplot(outCTL,varargin)
 % References:
 %
 %
+% Required Toolboxes: Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

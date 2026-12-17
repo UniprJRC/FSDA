@@ -128,6 +128,8 @@ function [h,varargout]  = carbikeplot(RelSol,varargin)
 %
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

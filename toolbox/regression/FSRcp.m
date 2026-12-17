@@ -300,6 +300,8 @@ function [outCp] = FSRcp(y,X,smallp,varargin)
 % criterion for selecting regression models, "Journal of the Japan
 % Statistical Society", Vol. 38, pp. 3-14.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -77,6 +77,8 @@ function [T, WrongCountry, indexEmptyDate]= multialignHeader(Seqs, varargin)
 % References:
 %
 %
+% Required Toolboxes: Parallel Computing Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

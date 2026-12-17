@@ -98,6 +98,8 @@ function pcaProjection(Y,varargin)
 % References:
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox, Text Analytics Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

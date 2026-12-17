@@ -99,6 +99,8 @@ function [p, h] = distribspec(pd, specs, region, varargin)
 % References:
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

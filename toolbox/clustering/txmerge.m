@@ -151,6 +151,8 @@ function out = txmerge(Y, k, g, varargin)
 %   Robust Clustering Under General Assumptions. Advances in Intelligent 
 %   Systems and Computing, vol 1433. Springer, Cham. 
 %
+% Required Toolboxes: Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

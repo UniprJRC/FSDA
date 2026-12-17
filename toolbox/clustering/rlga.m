@@ -75,6 +75,8 @@ function out = rlga(X,k,alpha,varargin)
 % [doi: 10.1111/j.1467-9868.2008.00682.x]
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

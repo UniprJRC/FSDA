@@ -202,6 +202,8 @@ function out = FSCorAna(N,varargin)
 % Correspondence Analysis with Applications, "Journal of Classification",
 % https://doi.org/10.1007/s00357-026-09566-1
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -209,6 +209,8 @@ function out=FSMmmdrs(Y,varargin)
 % "Mining Massive Data Sets for Security", F. Fogelman-Soulie et al. Eds.,
 % pp. 271-286, IOS Press.
 %
+% Required Toolboxes: Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

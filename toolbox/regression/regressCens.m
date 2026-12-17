@@ -194,6 +194,8 @@ function [out] = regressCens(y,X, varargin)
 % Tobin, J. (1958), Estimation of Relationships for Limited Dependent
 % Variables, "Econometrica", 26, pp. 24-36.
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

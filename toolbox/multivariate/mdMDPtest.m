@@ -916,6 +916,8 @@ function out = mdMDPtest(Y, varargin)
 % 46, 1251-1271.
 %
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

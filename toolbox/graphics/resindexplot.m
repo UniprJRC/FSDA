@@ -244,6 +244,8 @@ function resindexplot(residuals,varargin)
 %   detection", Wiley.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

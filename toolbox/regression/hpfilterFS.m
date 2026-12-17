@@ -261,6 +261,8 @@ function out = hpfilterFS(y, varargin)
 % for the Frequency of Observations, "Review of Economics and Statistics",
 % Vol. 84, pp. 371–376.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

@@ -145,6 +145,8 @@ function BigAx=avasmsplot(BestSol,varargin)
 % Stabilization. Journal of Computational and Graphical Statistics, 33(1),
 % 85–100. https://doi.org/10.1080/10618600.2023.2205447
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

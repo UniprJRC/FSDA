@@ -848,6 +848,8 @@ function out = mdJJtest(Y, varargin)
 %  Vol. 45, No. 3, pp. 1-67. DOI: 10.18637/jss.v045.i03.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2026.
 % Written by FSDA team
 %

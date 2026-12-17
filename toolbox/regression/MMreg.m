@@ -218,6 +218,8 @@ function [out , varargout] = MMreg(y,X,varargin)
 % been completely redesigned, with considerable increase of the
 % computational performance.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

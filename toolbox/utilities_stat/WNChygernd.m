@@ -53,6 +53,8 @@ function r = WNChygernd(M,K,n,odds,   mm,nn,oo)
 % Computation", Vol. 37, pp. 258-273.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -123,6 +123,8 @@ function out = SparseTableTest(N,varargin)
 % standard approaches and a new method, in preparation.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

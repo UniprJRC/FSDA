@@ -107,6 +107,8 @@ function out = rcontFS( I, J, nrowt, ncolt, varargin)
 % Michael Patefield and James Boyett and on the Matlab version by John
 % Burkardt.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

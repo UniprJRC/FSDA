@@ -29,6 +29,8 @@ function brushRES(eventdata)
 %   Tufte E.R. (1983), "The visual display of quantitative information",
 %   Graphics Press, Cheshire.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -129,6 +129,8 @@ function aceplot(out,varargin)
 % regression using the ACE algorithm, "Journal of Applied Statistics",
 % Vol. 32, pp. 243-258.
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

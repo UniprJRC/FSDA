@@ -225,6 +225,8 @@ function out = FSMtra(Y,varargin)
 % Atkinson, A.C., Riani, M. and Cerioli, A. (2004), "Exploring multivariate
 % data with the forward search", Springer Verlag, New York.
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

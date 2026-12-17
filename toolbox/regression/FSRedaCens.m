@@ -221,6 +221,8 @@ function [out] = FSRedaCens(y,X,bsb,varargin)
 % Analysis", Springer Verlag, New York.
 %
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

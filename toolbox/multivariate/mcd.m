@@ -340,6 +340,8 @@ function [RAW,REW,varargout] = mcd(Y,varargin)
 % to speed up computations for large datasets. This partitioning method is
 % applied in the R and LIBRA implementations of the mcd.
 %
+% Required Toolboxes: Optimization Toolbox, Parallel Computing Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -79,6 +79,8 @@ function Y = vMFrnd(n, mu, kappa)
 %
 % See also: Kentrnd, sphereplot, tclustvmf, logvMFpdf, vMFkappa, vMFcap
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

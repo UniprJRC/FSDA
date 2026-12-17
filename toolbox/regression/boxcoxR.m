@@ -223,6 +223,8 @@ function out=boxcoxR(y,X, varargin)
 % https://www.mathworks.com/matlabcentral/fileexchange/10419-box-cox-power-transformation-for-linear-models
 % in the file exchange written by Hovav Dror, hovav@hotmail.com, March 2006
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

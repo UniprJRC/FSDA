@@ -68,6 +68,8 @@ function tobcdf = tobitcdf(x,   mu,sigma, left, right)
 % Variables, "Econometrica", 26, pp. 24-36.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 %
 %<a href="matlab: docsearchFS('tobitcdf')">Link to the help function</a>

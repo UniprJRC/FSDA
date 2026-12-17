@@ -302,6 +302,8 @@ function out=regressB(y, X, beta0, R, tau0, n0, varargin)
 %
 % Koop G. (2003), "Bayesian Econometrics", Wiley, New York. [Chapt. 3]
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

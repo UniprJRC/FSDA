@@ -292,6 +292,8 @@ function [BestSol,corMatrix]=avasms(y,X,varargin)
 % Vol. 32, pp. 243-258.
 %
 %
+% Required Toolboxes: Optimization Toolbox, Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

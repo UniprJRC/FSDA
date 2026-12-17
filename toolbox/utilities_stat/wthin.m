@@ -80,6 +80,8 @@ function [Wt,pretain,varargout] = wthin(X,varargin)
 % 86(414), 343-353.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %

@@ -627,6 +627,8 @@ function [out , varargout]  = tclustcpc(Y,k,alpha,restrfactor,varargin)
 %   of Statistics, Vol. 36, 1324-1345.
 %
 %
+% Required Toolboxes: Statistics and Machine Learning Toolbox
+%
 % Copyright 2008-2025.
 % Written by FSDA team
 %
