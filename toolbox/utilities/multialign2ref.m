@@ -157,6 +157,7 @@ function [Seqsaligned, WrngAlignment]= multialign2ref(refSeqs, Seqs2align, varar
 
 %{
     %% Example of two output arguments.
+    % Required Toolboxes: Bioinfromatics Toolbox 
     % Load fastafile containing original covid and other sequences
     Seqs2align = fastaread("X01sel.txt");
     

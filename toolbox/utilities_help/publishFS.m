@@ -147,6 +147,11 @@ function out=publishFS(file,varargin)
 %                 file will appear under the section "Acknowledgements".
 %out.References = References. cell. Cell of length r containing the
 %                 references.
+%out.RequiredToolboxes = Cell array of function-level toolbox names.
+%out.SkippedExamples = Table with one row per skipped example and columns
+%                 Title, Type, RowIndex, and MissingToolboxes. Type is
+%                 'out.Ex' or 'out.ExtraEx'; RowIndex gives the corresponding
+%                 row index in that output cell array.
 %   out.SeeAlso = References. cell. Cell of length s containing the
 %                 references to linked files.
 %        out.Ex = Examples. cell. Cell of length t containing the
@@ -157,6 +162,7 @@ function out=publishFS(file,varargin)
 %                 Fourth column = dummy variable which indicates whether
 %                 the example must be executed or not. If it is equal to 1
 %                 example is executed.
+%                 Fifth column = cell array of required toolbox names.
 %    out.ExtraEx= Extra Examples. cell. Cell of length u containing the u
 %                 extra examples.
 %                 First column= title of the example;
@@ -165,6 +171,7 @@ function out=publishFS(file,varargin)
 %                 Fourth column = dummy variable which indicates whether
 %                 the extra example must be executed or not. If it is equal to 1
 %                 extra  example is executed.
+%                 Fifth column = cell array of required toolbox names.
 %   out.laste   = object of class MException which provides information
 %                 about last error in executing the examples. If all
 %                 examples run without errors laste is an empty value;
@@ -507,7 +514,14 @@ function out=publishFS(file,varargin)
 %                         Robust Bayesian Regression for Fraud Detection,
 %                         submitted.
 %
-%         [8] All the examples associated with the file which has to be processed
+%         [8] A function-level toolbox dependency can be declared with a
+%         comment line "Required Toolboxes:" after References and before
+%         Copyright. Repeat the line to declare more than one toolbox.
+%         The same annotation can be placed inside an example comment block
+%         to make the requirement specific to that example. Both
+%         "Required Toolboxes:" and "RequiredToolboxes:" are accepted.
+%
+%         [9] All the examples associated with the file which has to be processed
 %         must be enclosed inside Percent-braces (comments blocks, i.e.
 %         symbols "%{" and "%}" ).
 %         The first sentence identifies the title of the comment which
@@ -859,6 +873,16 @@ clear fileIDGuard
 fstring=strrep(fstring,sprintf('\r\n'),sprintf('\n'));
 fstring=strrep(fstring,sprintf('\r'),sprintf('\n'));
 fstring=strrep(fstring,sprintf('\n'),char(13));
+
+% A function-level toolbox declaration belongs to the header, before the
+% Copyright line. Example-level declarations are parsed from their blocks.
+copyrightPosition=regexp(fstring,'Copyright','once');
+if isempty(copyrightPosition)
+    functionHeader=fstring;
+else
+    functionHeader=fstring(1:copyrightPosition-1);
+end
+[~,requiredToolboxes]=parseRequiredToolboxAnnotations(functionHeader);
 
 if strcmp(Display,'iter-detailed')
     disp('Check that file contains appropriate reference to itself inside docsearchFS')
@@ -1506,6 +1530,7 @@ end
 % executed or not). If 1 example is executed
 listEx=cell(length(sintax),4);
 listEx(:,4)=num2cell(zeros(length(sintax),1));
+exampleToolboxes=repmat({{}},length(sintax),1);
 
 for j=1:length(sintax)
 
@@ -1630,6 +1655,7 @@ for j=1:length(sintax)
     if j<=numSyntaxExamples
         try
             stri=fstring(startIndexEx(j)+3:endIndexEx(j)-1);
+            [stri,exampleToolboxes{j}]=parseRequiredToolboxAnnotations(stri);
 
             % What is before the first full stop is the title.
             % What is after the second full stop is the description
@@ -1714,6 +1740,16 @@ for j=1:length(sintax)
             end
 
             listEx{j,2}=escapeHTMLText(strdescrEx);
+            if ~isempty(exampleToolboxes{j})
+                toolboxNamesHTML=cell(size(exampleToolboxes{j}));
+                for itb=1:numel(exampleToolboxes{j})
+                    toolboxNamesHTML{itb}=escapeHTMLText(exampleToolboxes{j}{itb});
+                end
+                toolboxNote=['<p class="toolbox_requirement"><strong>' ...
+                    'Required Toolboxes:</strong> ' ...
+                    strjoin(toolboxNamesHTML,', ') '</p>'];
+                listEx{j,2}=[listEx{j,2} toolboxNote];
+            end
             % listEx{j,3}=stri(findescriptionEx+1:end);
 
             StringWithLTandGT=stri(findescriptionEx+1:end);
@@ -1817,10 +1853,12 @@ if length(startIndexEx)>length(sintax)
     % Fourth column of listextraEX contains flag 1 or 0 depending on the
     % fact that the example must be executed or not
     listExtraEx=cell(length(startIndexEx)-lsintax,4);
+    extraExampleToolboxes=repmat({{}},size(listExtraEx,1),1);
 
 
     for j=1:size(listExtraEx,1)
         stri=fstring(startIndexEx(j+lsintax)+3:endIndexEx(j+lsintax)-1);
+        [stri,extraExampleToolboxes{j}]=parseRequiredToolboxAnnotations(stri);
         % What is before the first full stop is the title.
         % What is after the second full stop is the description
         % The first line which does not contain symbol % is the beginning of the
@@ -1908,6 +1946,16 @@ if length(startIndexEx)>length(sintax)
 
 
         listExtraEx{j,2}=escapeHTMLText(strdescrEx);
+        if ~isempty(extraExampleToolboxes{j})
+            toolboxNamesHTML=cell(size(extraExampleToolboxes{j}));
+            for itb=1:numel(extraExampleToolboxes{j})
+                toolboxNamesHTML{itb}=escapeHTMLText(extraExampleToolboxes{j}{itb});
+            end
+            toolboxNote=['<p class="toolbox_requirement"><strong>' ...
+                'Required Toolboxes:</strong> ' ...
+                strjoin(toolboxNamesHTML,', ') '</p>'];
+            listExtraEx{j,2}=[listExtraEx{j,2} toolboxNote];
+        end
         % Replace symbols < and > with &lt; and  &gt;
         StringWithLTandGT=stri(findescriptionEx+1:end);
         StringWithoutLTandGT=strrep(StringWithLTandGT,'<','&lt;');
@@ -1935,7 +1983,27 @@ if length(startIndexEx)>length(sintax)
     end
 else
     listExtraEx='';
+    extraExampleToolboxes={};
 end
+
+% Keep the documented execution flags separate from the examples that can
+% actually be evaluated on this MATLAB installation.
+executeListEx=false(size(listEx,1),1);
+for i=1:size(listEx,1)
+    executeListEx(i)=listEx{i,4}==1;
+end
+executeExtraListEx=false(numel(extraExampleToolboxes),1);
+for i=1:numel(extraExampleToolboxes)
+    executeExtraListEx(i)=listExtraEx{i,4}==1;
+end
+SkippedExampleTitles=cell(0,1);
+SkippedExampleTypes=cell(0,1);
+SkippedExampleRows=zeros(0,1);
+SkippedExampleMissingToolboxes=cell(0,1);
+SkippedExampleToolboxLists=cell(0,1);
+SkippedExamples=table(SkippedExampleTitles,SkippedExampleTypes, ...
+    SkippedExampleRows,SkippedExampleMissingToolboxes, ...
+    'VariableNames',{'Title','Type','RowIndex','MissingToolboxes'});
 
 
 closeexamples=sprintf(['</div>\r'... % close div id="expandableExamples
@@ -2749,6 +2817,7 @@ else
 end
 
 %% REFERENCES
+RequiredToolboxesHTML='';
 inipointAcknowledgements=regexp(fstring,'%\s*Acknowledgements:');
 if isempty(inipointAcknowledgements)
     Acknowledgements='';
@@ -2762,10 +2831,24 @@ if isempty(iniref)
     refsargs='';
 else
 
-    inipointCopyright=regexp(fstring,'Copyright');
+    inipointCopyright=regexp(fstring,'Copyright','once');
+    if isempty(inipointCopyright)
+        error('FSDA:missOuts','Input .m file does not contain ''Copyright'' string')
+    end
+
+    inipointRequiredToolboxes=regexp(fstring, ...
+        '(?i)%[ \t]*Required[ \t]*Toolboxes[ \t]*:');
+    inipointRequiredToolboxes= ...
+        inipointRequiredToolboxes(inipointRequiredToolboxes<inipointCopyright);
+    if isempty(inipointRequiredToolboxes)
+        inipointRequiredToolboxes=Inf;
+    end
 
     if ~isempty(inipointAcknowledgements)
-        Acknowledgements=fstring(inipointAcknowledgements(1)+19:inipointCopyright-1);
+        ackEndCandidates=[inipointRequiredToolboxes(:);inipointCopyright];
+        ackEndCandidates=ackEndCandidates(ackEndCandidates>inipointAcknowledgements(1));
+        ackEnd=min(ackEndCandidates);
+        Acknowledgements=fstring(inipointAcknowledgements(1)+19:ackEnd-1);
         if strcmp(Acknowledgements(1),':')
             Acknowledgements=Acknowledgements(2:end);
         end
@@ -2778,7 +2861,10 @@ else
         inipointAcknowledgements=Inf;
     end
 
-    endref=min([inipointAcknowledgements(:);inipointCopyright(:)]);
+    refEndCandidates=[inipointAcknowledgements(:); ...
+        inipointRequiredToolboxes(:);inipointCopyright];
+    refEndCandidates=refEndCandidates(refEndCandidates>iniref(1));
+    endref=min(refEndCandidates);
 
     if isempty(endref) || isinf(endref)
         disp('Please check .m input file')
@@ -2859,6 +2945,39 @@ else
     Referencesclose=sprintf(['</div>\r'...
         '</div>']);
     References=[iniReferences Referenceshtml Referencesclose];
+end
+
+if ~isempty(requiredToolboxes)
+    toolboxItems='';
+    % Link recognized toolbox names to their official MathWorks product
+    % pages. Keep unrecognized names visible without creating guessed URLs.
+    toolboxProductURLs=containers.Map( ...
+        {'statistics and machine learning toolbox', ...
+        'bioinformatics toolbox','parallel computing toolbox', ...
+        'mapping toolbox'}, ...
+        {'https://www.mathworks.com/products/statistics.html', ...
+        'https://www.mathworks.com/products/bioinfo.html', ...
+        'https://www.mathworks.com/products/parallel-computing.html', ...
+        'https://www.mathworks.com/products/mapping.html'});
+    for i=1:numel(requiredToolboxes)
+        toolboxName=requiredToolboxes{i};
+        productKey=lower(strtrim(toolboxName));
+        if isKey(toolboxProductURLs,productKey)
+            toolboxItem=['<li><a href="' ...
+                escapeHTMLAttribute(toolboxProductURLs(productKey)) ...
+                '" target="_blank" rel="noopener noreferrer"' ...
+                ' title="MathWorks product page">' ...
+                escapeHTMLText(toolboxName) '</a></li>' char(13)];
+        else
+            toolboxItem=['<li>' escapeHTMLText(toolboxName) '</li>' char(13)];
+        end
+        toolboxItems=[toolboxItems toolboxItem]; %#ok<AGROW>
+    end
+    RequiredToolboxesHTML=['<div class="ref_sect" itemprop="content">' char(13) ...
+        '<div class="bibliography">' char(13) ...
+        '<h2 id="RequiredToolboxes">Required Toolboxes</h2>' char(13) ...
+        '<ul>' char(13) toolboxItems '</ul>' char(13) ...
+        '</div>' char(13) '</div>'];
 end
 
 
@@ -3201,12 +3320,21 @@ out.MoreAbout=MoreAbout;
 out.Acknowledgements=Acknowledgements;
 % Store references
 out.References=refsargs;
+out.RequiredToolboxes=requiredToolboxes;
 % listSeeAlso
 out.SeeAlso=listSeeAlso;
 % Store cell containing examples
-out.Ex=listEx;
+outExamples=listEx;
+outExamples(:,5)=exampleToolboxes;
+out.Ex=outExamples;
 % Store cell contaning extra examples
-out.ExtraEx=listExtraEx;
+if iscell(listExtraEx) && ~isempty(listExtraEx)
+    outExtraExamples=listExtraEx;
+    outExtraExamples(:,5)=extraExampleToolboxes;
+    out.ExtraEx=outExtraExamples;
+else
+    out.ExtraEx=listExtraEx;
+end
 
 %% CREATE ON THIS PAGE SECTION WHICH WILL APPEAR IN THE HEADER SECTION (Search)
 
@@ -3386,6 +3514,13 @@ else
     OnThisPageReferences='';
 end
 
+if ~isempty(requiredToolboxes)
+    OnThisPageRequiredToolboxes=['<li><a class="intrnllnk" ' ...
+        'href="#RequiredToolboxes">Required Toolboxes</a>\r</li>'];
+else
+    OnThisPageRequiredToolboxes='';
+end
+
 if ~isempty(Acknowledgements)
     OnThisPageAcknowledgements=['<li><a class="intrnllnk" href="#Acknowledgements">Acknowledgements</a>\r'...
         '</li>'];
@@ -3405,12 +3540,14 @@ OnThisPagefin=['</ul>\r'...
 % <!--END.CLASS sidebar-offcanvas-->
 new2015b=[OnThisPageini OnThisPageExamples OnThisPageExtraExamples OnThisPageInputArguments ...
     OnThisPageNameValuePairs OnThisPageOutputArgs OnThisPageMoreAbout  ...
-    OnThisPageAcknowledgements OnThisPageReferences OnThisPageSeeAlso OnThisPagefin];
+    OnThisPageReferences OnThisPageRequiredToolboxes OnThisPageAcknowledgements ...
+    OnThisPageSeeAlso OnThisPagefin];
 metacontent2015b=[metacontent strrep(new2015b,'\r',char(13))];
 
 %% Write all pieces in a HTML file
 outstring=([titl metacontent2015b sitecont sintaxhtml sintaxclose description  ....
-    examples InputArgs outargs MoreaboutHTMLwithdiv References Ack Seealso clos  insbarra closbody]);
+    examples InputArgs outargs MoreaboutHTMLwithdiv References ...
+    RequiredToolboxesHTML Ack Seealso clos insbarra closbody]);
 %insnav before insbarra has been deleted
 %insnav
 
@@ -3418,6 +3555,95 @@ outstring=([titl metacontent2015b sitecont sintaxhtml sintaxclose description  .
 %% EXECUTE THE EXAMPLES WHICH START WITH SYMBOLS %%
 publishCleanup=[];
 if evalCode==true
+    % Check declared dependencies before building the evaluation script. A
+    % missing toolbox skips only the affected examples; other examples run.
+    declaredToolboxes=requiredToolboxes(:);
+    for i=1:numel(exampleToolboxes)
+        if ~isempty(exampleToolboxes{i})
+            declaredToolboxes=[declaredToolboxes;exampleToolboxes{i}(:)]; %#ok<AGROW>
+        end
+    end
+    for i=1:numel(extraExampleToolboxes)
+        if ~isempty(extraExampleToolboxes{i})
+            declaredToolboxes=[declaredToolboxes;extraExampleToolboxes{i}(:)]; %#ok<AGROW>
+        end
+    end
+    declaredToolboxes=unique(declaredToolboxes,'stable');
+
+    if isempty(declaredToolboxes)
+        installedToolboxes={};
+    else
+        installedProducts=ver;
+        installedToolboxes={installedProducts.Name};
+    end
+
+    for i=1:numel(executeListEx)
+        if executeListEx(i)
+            exampleRequirements=requiredToolboxes(:);
+            if ~isempty(exampleToolboxes{i})
+                exampleRequirements=[exampleRequirements;exampleToolboxes{i}(:)];
+            end
+            exampleRequirements=unique(exampleRequirements,'stable');
+            missingToolboxes={};
+            for j=1:numel(exampleRequirements)
+                if ~any(strcmpi(exampleRequirements{j},installedToolboxes))
+                    missingToolboxes{end+1}=exampleRequirements{j}; %#ok<AGROW>
+                end
+            end
+            if ~isempty(missingToolboxes)
+                executeListEx(i)=false;
+                SkippedExampleTitles{end+1,1}=listEx{i,1}; %#ok<AGROW>
+                SkippedExampleTypes{end+1,1}='out.Ex'; %#ok<AGROW>
+                SkippedExampleRows(end+1,1)=i; %#ok<AGROW>
+                SkippedExampleMissingToolboxes{end+1,1}= ...
+                    strjoin(missingToolboxes,', '); %#ok<AGROW>
+                SkippedExampleToolboxLists{end+1,1}=missingToolboxes; %#ok<AGROW>
+            end
+        end
+    end
+
+    for i=1:numel(executeExtraListEx)
+        if executeExtraListEx(i)
+            exampleRequirements=requiredToolboxes(:);
+            if ~isempty(extraExampleToolboxes{i})
+                exampleRequirements=[exampleRequirements;extraExampleToolboxes{i}(:)];
+            end
+            exampleRequirements=unique(exampleRequirements,'stable');
+            missingToolboxes={};
+            for j=1:numel(exampleRequirements)
+                if ~any(strcmpi(exampleRequirements{j},installedToolboxes))
+                    missingToolboxes{end+1}=exampleRequirements{j}; %#ok<AGROW>
+                end
+            end
+            if ~isempty(missingToolboxes)
+                executeExtraListEx(i)=false;
+                SkippedExampleTitles{end+1,1}=listExtraEx{i,1}; %#ok<AGROW>
+                SkippedExampleTypes{end+1,1}='out.ExtraEx'; %#ok<AGROW>
+                SkippedExampleRows(end+1,1)=i; %#ok<AGROW>
+                SkippedExampleMissingToolboxes{end+1,1}= ...
+                    strjoin(missingToolboxes,', '); %#ok<AGROW>
+                SkippedExampleToolboxLists{end+1,1}=missingToolboxes; %#ok<AGROW>
+            end
+        end
+    end
+
+    if ~isempty(SkippedExampleTitles)
+        skippedToolboxes={};
+        for i=1:numel(SkippedExampleToolboxLists)
+            skippedToolboxes=[skippedToolboxes ...
+                SkippedExampleToolboxLists{i}]; %#ok<AGROW>
+        end
+        skippedToolboxes=unique(skippedToolboxes,'stable');
+        SkippedExamples=table(SkippedExampleTitles,SkippedExampleTypes, ...
+            SkippedExampleRows,SkippedExampleMissingToolboxes, ...
+            'VariableNames',{'Title','Type','RowIndex','MissingToolboxes'});
+        warning('FSDA:publishFS:ExampleToolboxUnavailable', ...
+            ['Skipping %d example(s) in %s because required toolbox(es) ' ...
+            'are not installed: %s. Example(s): %s'], ...
+            numel(SkippedExampleTitles),name,strjoin(skippedToolboxes,', '), ...
+            strjoin(SkippedExampleTitles,'; '));
+    end
+
     % Create a temporary file with all the examples which must be executed
     % ExToExec= string which contains the examples which must be executed
     ExToExec='';
@@ -3425,7 +3651,7 @@ if evalCode==true
     ExToExecStr=cell(30,1);
     ij=1;
     for i=1:size(listEx,1)
-        if listEx{i,4}==1
+        if executeListEx(i)
             ExToExecStr{ij}=['Example_' num2str(i)];
             ij=ij+1;
             ExToExec=[[ExToExec char(13) '%% Ex' num2str(i)] char(13) listEx{i,3}];
@@ -3438,7 +3664,7 @@ if evalCode==true
     numextraexToExec=0;
     if ~isempty(listExtraEx)
         for i=1:size(listExtraEx,1)
-            if listExtraEx{i,4}==1
+            if executeExtraListEx(i)
                 ExToExecStr{ij}=['ExtraExample_' num2str(i)];
                 ij=ij+1;
                 ExToExec=[[ExToExec char(13) '%% ExExtra' num2str(i)] char(13) listExtraEx{i,3}];
@@ -3623,11 +3849,9 @@ if evalCode==true
 
         % Now insert the strings which have been stored in cell texttoadd in the
         % appropriate position of outstring
-        a=cell2mat(listEx(:,4));
+        a=executeListEx;
         seqa=1:length(a);
         sel=seqa(a==1);
-
-        ij=1;
 
         for i=1:length(sel)
             % Process string listEx{i,1}
@@ -3649,14 +3873,29 @@ if evalCode==true
                 error('FSDA:publishFS:WrngOutFolder',errmsg)
             end
 
+            % Locate the code block by its unique example anchor. This also
+            % works when earlier executable examples have been skipped.
+            exampleAnchor=['<div id="' ExToExecStr{i} '">'];
+            exampleAnchorPos=strfind(outstring,exampleAnchor);
+            if isempty(exampleAnchorPos)
+                error('FSDA:publishFS:ExampleAnchorNotFound', ...
+                    'Could not locate HTML anchor for %s in %s.', ...
+                    ExToExecStr{i},name)
+            end
+            codeBlockStarts=regexp(outstring,'<pre class="matlab-code">');
+            codeBlockStarts=codeBlockStarts(codeBlockStarts>exampleAnchorPos(1));
+            if isempty(codeBlockStarts)
+                error('FSDA:publishFS:ExampleCodeBlockNotFound', ...
+                    'Could not locate code block for %s in %s.', ...
+                    ExToExecStr{i},name)
+            end
             finout=regexp(outstring,'</pre>');
-            % finout=finout(finout>iniout(2));
-
-            % Make sure that string '</pre>' which has been found is after
-            % the i-th instance of M.gif
-            posextoinclude=regexp(outstring,'M\.gif');
-            finout=finout(finout>posextoinclude(ij));
-            ij=ij+1;
+            finout=finout(finout>codeBlockStarts(1));
+            if isempty(finout)
+                error('FSDA:publishFS:ExampleCodeBlockNotFound', ...
+                    'Could not locate end of code block for %s in %s.', ...
+                    ExToExecStr{i},name)
+            end
 
             % outstring(finout:finout+11)
             % inclplint = point where output of the example must be included
@@ -3681,7 +3920,7 @@ if evalCode==true
         end
 
         if ~isempty(listExtraEx)
-            a=cell2mat(listExtraEx(:,4));
+            a=executeExtraListEx;
             seqa=1:length(a);
             sel=seqa(a==1);
 
@@ -3711,12 +3950,31 @@ if evalCode==true
 
                 % iniout=iniout(1);
 
+                % Locate the code block by its unique example anchor. This
+                % avoids confusing skipped examples with executed examples.
+                exampleAnchor=['<div id="' ...
+                    ExToExecStr{i+numexToExec} '">'];
+                exampleAnchorPos=strfind(outstring,exampleAnchor);
+                if isempty(exampleAnchorPos)
+                    error('FSDA:publishFS:ExampleAnchorNotFound', ...
+                        'Could not locate HTML anchor for %s in %s.', ...
+                        ExToExecStr{i+numexToExec},name)
+                end
+                codeBlockStarts=regexp(outstring,'<pre class="matlab-code">');
+                codeBlockStarts=codeBlockStarts( ...
+                    codeBlockStarts>exampleAnchorPos(1));
+                if isempty(codeBlockStarts)
+                    error('FSDA:publishFS:ExampleCodeBlockNotFound', ...
+                        'Could not locate code block for %s in %s.', ...
+                        ExToExecStr{i+numexToExec},name)
+                end
                 finout=regexp(outstring,'</pre>');
-                % finout=finout(finout>iniout);
-
-                posextoinclude=regexp(outstring,'M\.gif');
-                finout=finout(finout>posextoinclude(ij));
-                ij=ij+1;
+                finout=finout(finout>codeBlockStarts(1));
+                if isempty(finout)
+                    error('FSDA:publishFS:ExampleCodeBlockNotFound', ...
+                        'Could not locate end of code block for %s in %s.', ...
+                        ExToExecStr{i+numexToExec},name)
+                end
 
                 % outstring(finout:finout+11)
                 % inclpoint = point where output of the example must be included
@@ -3748,6 +4006,7 @@ else
 end
 
 out.laste=laste;
+out.SkippedExamples=SkippedExamples;
 
 %% Check if all name pairs arguments are commented inside the HTML
 % Check that (if varagin is present all optional arguments contained in
@@ -3866,7 +4125,7 @@ if evalCode ==1
             % Find at least one example which is executed inside
             % listExtraEx or listEx
             if ~isempty(listExtraEx)
-                boo=cell2mat(listExtraEx(:,4))==1;
+                boo=executeExtraListEx;
             else
                 boo=0;
             end
@@ -3874,7 +4133,7 @@ if evalCode ==1
                 listExtraExSel=listExtraEx(boo,:);
                 WhereToSearch=listExtraExSel{1,3};
             else
-                boo=cell2mat(listEx(:,4))==1;
+                boo=executeListEx;
                 if sum(boo)>0
                     listExSel=listEx(boo,:);
                     WhereToSearch=listExSel{1,3};
@@ -4356,6 +4615,31 @@ String=regexprep(String, ...
     '&(?!(?:[A-Za-z][A-Za-z0-9]*|#\d+|#x[0-9A-Fa-f]+);)','&amp;');
 String=strrep(String,'<','&lt;');
 String=strrep(String,'>','&gt;');
+end
+
+function [sourceText,requirements]=parseRequiredToolboxAnnotations(sourceText)
+% Extract and remove per-function or per-example toolbox comment lines.
+requirements={};
+if isempty(sourceText)
+    return
+end
+
+lines=regexp(sourceText,'\r\n|\n|\r','split');
+keepLine=true(size(lines));
+for i=1:numel(lines)
+    requirementToken=regexp(lines{i}, ...
+        '(?i)^[ \t]*%[ \t]*Required[ \t]*Toolboxes[ \t]*:[ \t]*(.*?)\s*$', ...
+        'tokens','once');
+    if ~isempty(requirementToken)
+        requirement=strtrim(requirementToken{1});
+        if ~isempty(requirement)
+            requirements{end+1}=requirement; %#ok<AGROW>
+        end
+        keepLine(i)=false;
+    end
+end
+requirements=unique(requirements,'stable');
+sourceText=strjoin(lines(keepLine),char(13));
 end
 
 function String=escapeHTMLAttribute(String)
