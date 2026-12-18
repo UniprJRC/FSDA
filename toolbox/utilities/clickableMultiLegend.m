@@ -53,7 +53,7 @@ function [varargout] = clickableMultiLegend(varargin)
     % ClickableMultilegend applied to a plotmatrix without groups.
     % In this case, ClickableMultilegend has no effect on the plot.
     gplotmatrix(randn(50,2));
-    clickableMultiLegend;
+    clickableMultiLegend
 %}
 
 %{
@@ -61,7 +61,7 @@ function [varargout] = clickableMultiLegend(varargin)
     % In this case, the argument is used to give a name to the units 
     % of the group. 
     gplotmatrix(randn(50,2));
-    clickableMultiLegend('The units in the plot','FontSize',14);
+    clickableMultiLegend('The units in the plot','FontSize',14)
 %}
 
 %{
@@ -74,7 +74,7 @@ function [varargout] = clickableMultiLegend(varargin)
     gscatter(X,y,group);
 
     % Make the legends clickable
-    clickableMultiLegend();
+    clickableMultiLegend()
 %}
 
 %{
@@ -86,12 +86,13 @@ function [varargout] = clickableMultiLegend(varargin)
 
      % define the names of the legend labels for both plots
      names = {'Line1','Line2','Line3','Line4','Line5'};
-     clickableMultiLegend(names , 'Location', 'NorthWest','FontSize',14);
+     clickableMultiLegend(names , 'Location', 'NorthWest','FontSize',14)
 
      figure;
      plot(z(:,32:5:56),'LineWidth',3)
      grid on;
-     hlegend=clickableMultiLegend(names, 'Location', 'NorthWest','FontSize',14);
+     hlegend=clickableMultiLegend(names, 'Location',
+     'NorthWest','FontSize',14);
 %}
 
 %{
@@ -106,7 +107,7 @@ function [varargout] = clickableMultiLegend(varargin)
     gplotmatrix(X,y,group);
 
     % Without arguments, the effect is on the default legend
-    clickableMultiLegend();
+    clickableMultiLegend()
 
 %}
 
@@ -122,7 +123,7 @@ function [varargout] = clickableMultiLegend(varargin)
     gplotmatrix(X,y,group);
 
     % Now we just want to change the font size of the legend
-    clickableMultiLegend('FontSize',14);
+    clickableMultiLegend('FontSize',14)
 %}
 
 %{
@@ -165,7 +166,7 @@ function [varargout] = clickableMultiLegend(varargin)
     hLines  = findobj(AX(1,end), 'type', 'line');
 
     % Update the legend and make them clickable
-    clickableMultiLegend(hLines,'FontSize',14);
+    clickableMultiLegend(hLines,'FontSize',14)
 
 %}
 
@@ -196,7 +197,7 @@ function [varargout] = clickableMultiLegend(varargin)
     hLines = sort(hLines);
 
     % Update the legend and make them clickable
-    clickableMultiLegend(hLines, leg{:},'FontSize',14);
+    clickableMultiLegend(hLines, leg{:},'FontSize',14)
 
 %}
 
@@ -219,7 +220,7 @@ function [varargout] = clickableMultiLegend(varargin)
     [H,AX,bigax] = gplotmatrix(X,y,group);
 
     % make the legend clickable
-    clickableMultiLegend('FontSize',14);
+    clickableMultiLegend('FontSize',14)
 
     % reshape the line handles array
     hLines  = findobj(AX(1,end), 'type', 'line');
@@ -291,7 +292,11 @@ end
 % toggles the selected group; a double-click isolates that group.
 set(lgd, 'ItemHitFcn', @(src, event)togglevisibility( ...
     event.Peer,event.SelectionType,src));
-varargout={lgd};
+
+% varargout={lgd};
+if nargout > 0
+    varargout{1}=lgd;
+end
 
 drawnow;
 
