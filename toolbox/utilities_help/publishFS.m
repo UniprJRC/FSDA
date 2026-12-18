@@ -2938,9 +2938,11 @@ else
         '<div class="bibliography">\r'...
         '<h2 id="References">References</h2> \r']);
 
+    % Keep each citation as one paragraph; source line wraps are not
+    % paragraph boundaries within an individual reference entry.
     for i=1:length(refsargs)
         Referenceshtml=sprintf(['%s<div class="reference_entry">%s</div>\r'], ...
-            Referenceshtml,formatHTMLwithMATHJAX(refsargs{i}));
+            Referenceshtml,formatHTMLwithMATHJAX(refsargs{i},true));
     end
     Referencesclose=sprintf(['</div>\r'...
         '</div>']);
@@ -4254,10 +4256,14 @@ end
 
 % descrlongHTMLwithref = this inner function  has the purpose of adding symbols </p> <p> every
 % time a full stop, colon or semicolon symbol followed by a series of space
-% and then a carriage return.
-function descrHTTPwithref=formatHTML(descrlong)
+% and then a carriage return. isReference identifies citation text, where
+% punctuation-based paragraph splitting is not appropriate.
+function descrHTTPwithref=formatHTML(descrlong,isReference)
+if nargin<2
+    isReference=false;
+end
 descrlong=escapeHTMLText(descrlong);
-% Find all lines which terminate with full stop
+% Find all lines which terminate with full stop.
 newlinewithFullStop=regexp(descrlong,'\.\s*\r');
 % Do not consider the lines which terminate with
 % 1) "one space" and then "pp."
@@ -4271,7 +4277,7 @@ newlinewithFullStop=regexp(descrlong,'\.\s*\r');
 [volwithfullstop]=regexp(descrlong,'\s[v-V]ol\.s*\r')+4;
 [authnamewithfullstop]=regexp(descrlong,'[A-Z]\.\s*\r\s*\(\d{4}[A-Za-z]?\)')+1;
 
-exceptions=[ppwithfullstop iewithfullstop ispaceewithfullstop
+exceptions=[ppwithfullstop iewithfullstop ispaceewithfullstop ...
     volwithfullstop authnamewithfullstop];
 newlinewithFullStop=setdiff(newlinewithFullStop,exceptions);
 
@@ -4303,7 +4309,11 @@ newlinewithColon1=setdiff(newlinewithColon1,exceptions);
 
 
 newlinewithSemiColon=regexp(descrlong,'\;\s*\r');
-newl=sort([newlinewithColon newlinewithColon1 newlinewithSemiColon newlinewithFullStop]);
+if isReference
+    newl=[];
+else
+    newl=sort([newlinewithColon newlinewithColon1 newlinewithSemiColon newlinewithFullStop]);
+end
 
 
 
@@ -4408,7 +4418,10 @@ if lastCopied<=numel(descrHTTP)
 end
 end
 
-function StringHTML=formatHTMLwithMATHJAX(inputString)
+function StringHTML=formatHTMLwithMATHJAX(inputString,isReference)
+if nargin<2
+    isReference=false;
+end
 
 % Check if symbols \[ \] are present
 % If this is the case it is necessary to split inputString into
@@ -4429,20 +4442,20 @@ if ~isempty(iniMathJax) || ~isempty(finMathJax)
         error('FSDA:wrongLatex','There is a non matching math symbol in the LaTeX equation')
     end
 
-    MoreA=formatHTML(inputString(1:iniMathJax(1)-1));
+    MoreA=formatHTML(inputString(1:iniMathJax(1)-1),isReference);
     for k=1:length(iniMathJax)
         MoreA=[MoreA inputString(iniMathJax(k):finMathJax(k)+1)];
         if k==length(iniMathJax)
-            MoreA=[MoreA formatHTML(inputString(finMathJax(k)+2:end))];
+            MoreA=[MoreA formatHTML(inputString(finMathJax(k)+2:end),isReference)];
         else
-            MoreA=[MoreA formatHTML(inputString(finMathJax(k)+2:iniMathJax(k+1)-1))];
+            MoreA=[MoreA formatHTML(inputString(finMathJax(k)+2:iniMathJax(k+1)-1),isReference)];
         end
     end
     StringHTML=MoreA;
 else
     % In this case there are not latex formulae so just apply
     % routine formatHTML
-    StringHTML=formatHTML(inputString);
+    StringHTML=formatHTML(inputString,isReference);
 end
 
 end
