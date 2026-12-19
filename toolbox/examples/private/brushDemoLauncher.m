@@ -8,6 +8,7 @@ function brushDemoLauncher(demoType)
 cfg = getDemoConfiguration(demoType);
 layoutMonitor = [];
 layoutBaselineFigures = gobjects(0);
+showBrushingResult = false;
 
 % Only one FSDA brushing-demo session can be active at a time. Close the
 % previous launcher and the figures it created before opening this one.
@@ -87,6 +88,8 @@ drawnow
 resizeDetailsPanel(detailsPanel,[]);
 
     function updateDescription(src,~)
+        showBrushingResult = false;
+        detailsPanel.Title = 'About this example';
         selectedValue = char(src.Value);
         selectedIndex = find(strcmp(cfg.Items,selectedValue),1);
         if isempty(selectedIndex)
@@ -107,7 +110,9 @@ resizeDetailsPanel(detailsPanel,[]);
         detailsLabel.Position = [10 3 max(1,innerPosition(3)-20) ...
             max(1,innerPosition(4)-6)];
         selectedIndex = find(strcmp(cfg.Items,selection.Value),1);
-        if isempty(selectedIndex)
+        if showBrushingResult
+            description = cfg.BrushingResult;
+        elseif isempty(selectedIndex)
             description = 'Select an example to see its description.';
         else
             description = cfg.Details{selectedIndex};
@@ -153,8 +158,8 @@ resizeDetailsPanel(detailsPanel,[]);
         % completed, in case graphics callbacks have interrupted the redraw.
         updateDescription(selection,[]);
         storeActiveDemoSession(app,createdFigures);
-        if exampleSucceeded && strcmp(cfg.FunctionName,'brushFAN')
-            startLayoutMonitor(figuresBefore);
+        if exampleSucceeded
+            startBrushingMonitor(figuresBefore);
         end
         if isvalid(runButton)
             runButton.Enable = 'on';
@@ -169,9 +174,9 @@ resizeDetailsPanel(detailsPanel,[]);
         storeActiveDemoSession(app,[]);
     end
 
-    function startLayoutMonitor(figuresBeforeRun)
-        % FAN brushing creates its linked plots only after the user brushes.
-        % Watch for those figures, then apply the layout once they exist.
+    function startBrushingMonitor(figuresBeforeRun)
+        % Brushing creates the linked yX plot after the user makes a
+        % selection. Watch for that plot to show the brushing result.
         stopLayoutMonitor();
         layoutBaselineFigures = figuresBeforeRun;
         layoutMonitor = timer('ExecutionMode','fixedSpacing', ...
@@ -186,8 +191,9 @@ resizeDetailsPanel(detailsPanel,[]);
             return
         end
 
+        isFANdemo = strcmp(cfg.FunctionName,'brushFAN');
         fanFigures = findall(groot,'Type','figure','Tag','pl_fan');
-        if isempty(fanFigures)
+        if isFANdemo && isempty(fanFigures)
             stopLayoutMonitor();
             return
         end
@@ -236,12 +242,21 @@ resizeDetailsPanel(detailsPanel,[]);
         end
         storeActiveDemoSession(app,app.UserData);
 
-        if hasResidualPlot && hasYXPlot
-            try
-                position(fanFigures(1));
-            catch ME
-                warning('FSDA:brushDemoLauncher:LayoutFailed', ...
-                    'Could not reposition the FAN brushing plots: %s',ME.message)
+        if hasYXPlot && ~showBrushingResult
+            showBrushingResult = true;
+            detailsPanel.Title = 'Brushing result';
+            detailsLabel.Text = cfg.BrushingResult;
+            drawnow
+        end
+
+        if hasYXPlot && (~isFANdemo || hasResidualPlot)
+            if isFANdemo
+                try
+                    position(fanFigures(1));
+                catch ME
+                    warning('FSDA:brushDemoLauncher:LayoutFailed', ...
+                        'Could not reposition the FAN brushing plots: %s',ME.message)
+                end
             end
             stopLayoutMonitor();
         end
@@ -270,34 +285,41 @@ switch demoType
         cfg.WindowTitle = 'Dynamic brushing from residual monitoring';
         cfg.Title = 'Brush the forward-search residual plots';
         cfg.Intro = ['Choose a dataset and run its example. Brush units in the ' ...
-            'scaled-residual plot to ' ...
-            'highlight when they enter the search and where they appear in the yX plot.'];
+            'scaled-residual plot to highlight when they enter the search and ' ...
+            'where they appear in the yX plot (the linked scatter plots of the ' ...
+            'response y against each predictor in X).'];
+        cfg.BrushingResult = ['Units brushed in the forward scaled-residual plot appear ' ...
+            'in the yX plot; the minimum-deletion-residual monitoring plot ' ...
+            'shows their search-entry steps.'];
         cfg.Items = {'Forbes dataset','Multiple regression', ...
             'Multiple regression 2','Hawkins','Stack loss (y)', ...
             'Stack loss (sqrt y)'};
         cfg.Details = {
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their position in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their position in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their position in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their position in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their position in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their position in the yX plot.'};
+            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
+            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
+            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
+            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
+            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
+            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'};
 
     case 'ROB'
         cfg.FunctionName = 'brushROB';
         cfg.WindowTitle = 'Dynamic brushing from robust residuals';
         cfg.Title = 'Brush the robust residual index plot';
         cfg.Intro = ['Choose a dataset and run its example. Select units in the ' ...
-            'robust residual index plot to highlight the same units in the ' ...
-            'response-versus-predictor plot.'];
+            'robust residual index plot to highlight the same units in the yX ' ...
+            'plot (the linked scatter plots of the response y against each ' ...
+            'predictor in X).'];
+        cfg.BrushingResult = ['Units brushed in the robust residual index plot appear ' ...
+            'in the yX plot.'];
         cfg.Items = {'Forbes dataset','Multiple regression', ...
             'Multiple regression (2)','Hawkins','Stack loss (y)', ...
             'Stack loss (sqrt y)'};
         cfg.Details = {
-            'Forbes data: least-median-of-squares fit. Brush unusual residuals to highlight the corresponding observations in the response-versus-predictor plot.'
-            'Multiple-regression data: MM regression with 95% efficiency and three predictors. Brushing links flagged units to their predictor values.'
+            'Forbes data: least-median-of-squares fit. Brush unusual residuals to highlight the corresponding observations in the yX plot.'
+            'Multiple-regression data: MM regression with 95% efficiency and three predictors. Brushing links flagged units to the yX plot.'
             'The same multiple-regression data fitted by MM regression with 90% efficiency, for comparison with the previous example.'
-            'Hawkins data: S-regression with eight predictors. Brush unusual residuals and inspect the corresponding units in the predictor plots.'
+            'Hawkins data: S-regression with eight predictors. Brush unusual residuals and inspect the corresponding units in the yX plot.'
             'Stack-loss data fitted by least trimmed squares using the original response scale.'
             'The same stack-loss data fitted by least trimmed squares after taking the square root of the response.'};
 
@@ -307,12 +329,15 @@ switch demoType
         cfg.Title = 'Brush the forward-search FAN plot';
         cfg.Intro = ['Choose a dataset and run its example. Brush trajectories ' ...
             'in the FAN plot to highlight the corresponding units in the ' ...
-            'residual and scatter-plot views.'];
+            'residual-monitoring plots and the yX plot (the linked scatter ' ...
+            'plots of the response y against each predictor in X).'];
+        cfg.BrushingResult = ['Units brushed in the FAN plot are highlighted in the ' ...
+            'residual-monitoring plots and in the yX plot.'];
         cfg.Items = {'Wool dataset','Stack loss dataset','Loyalty cards'};
         cfg.Details = {
-            'Wool data: inspect the forward-search FAN plot for cycles to failure and brush trajectories to highlight the corresponding units in the diagnostic views.'
-            'Stack-loss data: compare candidate response transformations in the FAN plot and link selected trajectories to residual and predictor plots.'
-            'Loyalty-card data: inspect the FAN plot for sales using visits, age, and family size; brushing links selected units to the residual and scatter-plot views.'};
+            'Wool data: inspect the forward-search FAN plot for cycles to failure. Brushing trajectories highlights the corresponding units in the residual-monitoring plots and the yX plot.'
+            'Stack-loss data: compare candidate response transformations in the FAN plot. Brushing trajectories links selected units to the residual-monitoring plots and the yX plot.'
+            'Loyalty-card data: inspect the FAN plot for sales using visits, age, and family size. Brushing trajectories links selected units to the residual-monitoring plots and the yX plot.'};
 
     otherwise
         error('FSDA:brushDemoLauncher:UnknownDemo', ...
