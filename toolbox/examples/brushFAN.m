@@ -1,10 +1,12 @@
-function brushFAN(eventdata)
+function brushFAN(eventdata,executionMode)
 % brushFAN displays a GUI which enables brushing in the fanplot
 %
 %<a href="matlab: docsearchFS('brushFAN')">Link to the help page for this function</a>
 %
 %brushFAN displays a GUI where it is possible to brush steps from the fan plot
 % and to see the corresponding units highlighted in other plots
+% On MATLAB R2026b and later, it opens a responsive launcher; earlier
+% releases retain the existing GUI.
 %
 % Required input arguments:
 %
@@ -17,6 +19,11 @@ function brushFAN(eventdata)
 %              Example - 2 (the example associated
 %              with the second radiobutton will be automatically executed)
 %              Data Types - integer
+% executionMode : optional character vector or string scalar. Use
+%              'interactive' to run the selected example with brushing
+%              enabled. This mode is used by the responsive launcher.
+%              Example - brushFAN(2,'interactive')
+%              Data Types - char or string
 %
 %  Output:
 %
@@ -69,7 +76,24 @@ function brushFAN(eventdata)
 
 %% Beginning of code
 
+if nargin > 1
+    if ~(ischar(executionMode) || (isstring(executionMode) && isscalar(executionMode))) || ...
+            ~strcmpi(executionMode,'interactive')
+        error('FSDA:brushFAN:InvalidExecutionMode', ...
+            'The optional executionMode must be ''interactive''.')
+    end
+    brushFANex([],eventdata,true);
+    return
+end
+
 if nargin < 1
+    % Use the responsive app-style launcher in R2026b and later. Keep the
+    % existing GUI below for earlier MATLAB releases.
+    if ~isMATLABReleaseOlderThan("R2026b")
+        brushDemoLauncher('FAN');
+        return
+    end
+
     % other open demos create problems. Delete them before starting this new one.
     delete(((findobj('type','figure','Tag','demo'))));
 
@@ -138,7 +162,24 @@ else
     brushFANex([],eventdata)
 end
 
-    function brushFANex(~,eventdata)
+    function brushFANex(~,eventdata,forceInteractive)
+
+        if nargin < 3
+            forceInteractive=false;
+        end
+
+        if forceInteractive
+            exampleNames={'Wool dataset','Stack loss dataset','Loyalty cards'};
+            if ~isnumeric(eventdata) || ~isreal(eventdata) || ...
+                    ~isscalar(eventdata) || eventdata~=fix(eventdata) || ...
+                    eventdata<1 || eventdata>numel(exampleNames)
+                error('FSDA:brushFAN:InvalidExampleIndex', ...
+                    'Interactive example index must be an integer from 1 to %d.', ...
+                    numel(exampleNames))
+            end
+            stringselected=exampleNames{double(eventdata)};
+            InputScalarInteger=0;
+        else
 
         % Before version 2014a eventdata is passed as a struct on the other
         % hand with matlab>=2014a eventdata is passed as 'matlab.ui.eventdata.SelectionChangedData'
@@ -171,6 +212,7 @@ end
                 stringselected='nostring';
                 InputScalarInteger=eventdata;
             end
+        end
         end
 
         if InputScalarInteger==1 || strcmp(stringselected,'Wool dataset')
@@ -246,11 +288,19 @@ end
         % Check if fan plot is present and get its handle
         plfan=((findobj('type','figure','Tag','pl_fan')));
 
-        % Set the position of the plots
-        set(plfan,'Position',[10 scrsz(4)/10  width scrsz(4)/3])
-        set(plresfwd,'Position',[(width+10) scrsz(4)/10  width scrsz(4)/3])
-        set(plyX,'Position',[(2*width+10) scrsz(4)/10  width scrsz(4)/3])
-        set(plmdr,'Position',[(3*width+10) scrsz(4)/10  width scrsz(4)/3])
+        if forceInteractive
+            % In the responsive launcher, use the standard FSDA layout:
+            % the fan plot is the main figure, the launcher occupies the
+            % demo area, and the linked plots are arranged below.
+            position(plfan)
+        else
+            % Preserve the legacy layout for the original GUI and for
+            % direct, noninteractive calls such as brushFAN(2).
+            set(plfan,'Position',[10 scrsz(4)/10  width scrsz(4)/3])
+            set(plresfwd,'Position',[(width+10) scrsz(4)/10  width scrsz(4)/3])
+            set(plyX,'Position',[(2*width+10) scrsz(4)/10  width scrsz(4)/3])
+            set(plmdr,'Position',[(3*width+10) scrsz(4)/10  width scrsz(4)/3])
+        end
     end
 
 stri='Detailed information about the datasets used in this GUI can be found <a href="matlab: docsearchFS(''datasets_reg'')">here</a>';

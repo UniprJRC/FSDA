@@ -1,4 +1,4 @@
-function brushRES(eventdata)
+function brushRES(eventdata,executionMode)
 %brushRES displays a GUI which enables brushing in resfwdplot
 %
 %<a href="matlab: docsearchFS('brushRES')">Link to the help page for this function</a>
@@ -6,6 +6,8 @@ function brushRES(eventdata)
 %
 % brushRES displays a GUI where it is possible to brush steps from the monitoring residuals plot
 % and to see the corresponding units highlighted in other plots
+% On MATLAB R2026b and later, it opens a responsive launcher; earlier
+% releases retain the existing GUI.
 %
 % Required input arguments:
 %
@@ -18,6 +20,11 @@ function brushRES(eventdata)
 %              Example - 2 (the example associated
 %              with the second radiobutton will be automatically executed)
 %              Data Types - integer
+% executionMode : optional character vector or string scalar. Use
+%              'interactive' to run the selected example with brushing
+%              enabled. This mode is used by the responsive launcher.
+%              Example - brushRES(2,'interactive')
+%              Data Types - char or string
 %
 %  Output:
 %
@@ -66,7 +73,24 @@ function brushRES(eventdata)
 
 %% Beginning of code
 
+if nargin > 1
+    if ~(ischar(executionMode) || (isstring(executionMode) && isscalar(executionMode))) || ...
+            ~strcmpi(executionMode,'interactive')
+        error('FSDA:brushRES:InvalidExecutionMode', ...
+            'The optional executionMode must be ''interactive''.')
+    end
+    brushRESex([],eventdata,true);
+    return
+end
+
 if nargin < 1
+    % Use the responsive app-style launcher in R2026b and later. Keep the
+    % existing GUI below for earlier MATLAB releases.
+    if ~isMATLABReleaseOlderThan("R2026b")
+        brushDemoLauncher('RES');
+        return
+    end
+
     % Other open demos create problems. Delete them before starting this new one.
     delete(((findobj('type','figure','Tag','demo'))));
     
@@ -142,8 +166,27 @@ else
     brushRESex([],eventdata)
 end
 
-    function brushRESex(~,eventdata)
+    function brushRESex(~,eventdata,forceInteractive)
         %% Examples inside GUI to show how interactive brushing works
+
+        if nargin < 3
+            forceInteractive=false;
+        end
+
+        if forceInteractive
+            exampleNames={'Forbes dataset','Multiple regression', ...
+                'Multiple regression 2','Hawkins','Stack loss (y)', ...
+                'Stack loss (sqrt y)'};
+            if ~isnumeric(eventdata) || ~isreal(eventdata) || ...
+                    ~isscalar(eventdata) || eventdata~=fix(eventdata) || ...
+                    eventdata<1 || eventdata>numel(exampleNames)
+                error('FSDA:brushRES:InvalidExampleIndex', ...
+                    'Interactive example index must be an integer from 1 to %d.', ...
+                    numel(exampleNames))
+            end
+            stringselected=exampleNames{double(eventdata)};
+            InputScalarInteger=0;
+        else
         
         % Before version 2014a eventdata is passed as a struct on the other
         % hand with matlab>=2014a eventdata is passed as 'matlab.ui.eventdata.SelectionChangedData'
@@ -176,6 +219,7 @@ end
                 stringselected='nostring';
                 InputScalarInteger=eventdata;
             end
+        end
         end
         
         % Set graphical options

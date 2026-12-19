@@ -139,6 +139,7 @@ else
         posmain(4)-50];
     set(demo,'Position',newdemopos);
 end
+hasDemo = ~isempty(demo);
 
 % Check the *linkable* FS plots that are open and get their handles. In
 % findobj, "'type','figure'" is replaced with "openfigs,'flat'" to
@@ -201,24 +202,53 @@ if nlkplots > 0
     end
     heigth = ceil(width/whratio);
 
-    % the left position of the plots depends on their width
-    left = ((1:nlkplots)'-1)*width;
-    left = mod(left,scrwidth);
+    % When a demo launcher is open, linked plots must stay in the lower
+    % half of the screen so that they do not cover the launcher above them.
+    if hasDemo
+        nrows = ceil(nlkplots/4);
+        bottomMargin = 30;
+        maxHeight = max(1,floor((posmain(2)-nrows*bottomMargin)/nrows));
+        plotsPerRow = min(4,nlkplots);
+        maxWidth = min(floor(maxHeight*whratio), ...
+            floor(scrwidth/plotsPerRow));
+        width = min(width,maxWidth);
+        heigth = min(maxHeight,ceil(width/whratio));
 
-    % set the displacement from the bottom of the screen
-    fb = 30 ;
-    if nlkplots > 1
-        fb = fb*ones(nlkplots,1);
+        % Center each row independently when its last row is incomplete.
+        left = zeros(nlkplots,1);
+        fb = zeros(nlkplots,1);
         for i=1:nlkplots
-            nrows = ceil(i/4);
-            fb(i) = min(nrows*fb(i)+heigth*(nrows-1) , heigth*3);
+            row = ceil(i/4);
+            col = mod(i-1,4)+1;
+            plotsInRow = min(4,nlkplots-(row-1)*4);
+            left(i) = floor((scrwidth-plotsInRow*width)/2) + ...
+                (col-1)*width;
+            fb(i) = row*bottomMargin + (row-1)*heigth;
+        end
+    else
+        % Preserve the existing layout when no demo launcher is open.
+        left = ((1:nlkplots)'-1)*width;
+        left = mod(left,scrwidth);
+
+        % Set the displacement from the bottom of the screen.
+        fb = 30;
+        if nlkplots > 1
+            fb = fb*ones(nlkplots,1);
+            for i=1:nlkplots
+                nrows = ceil(i/4);
+                fb(i) = min(nrows*fb(i)+heigth*(nrows-1),heigth*3);
+            end
         end
     end
 
     % set the new positions
     switch nlkplots
         case 1
-            poslkplots = cat(2,left,[fb width scrheight/2-fb]);
+            if hasDemo
+                poslkplots = [left fb width heigth];
+            else
+                poslkplots = cat(2,left,[fb width scrheight/2-fb]);
+            end
             set(lkplots,'OuterPosition',poslkplots);
         otherwise
             poslkplots = cat(2,left,fb,repmat(width,nlkplots,1),repmat(heigth,nlkplots,1));
