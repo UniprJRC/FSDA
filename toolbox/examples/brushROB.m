@@ -314,4 +314,3 @@ disp(stri)
 
 end
 
-%FScategory:GUI

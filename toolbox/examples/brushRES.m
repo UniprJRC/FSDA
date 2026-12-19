@@ -1,5 +1,5 @@
-function brushRES(eventdata,executionMode)
-%brushRES displays a GUI which enables brushing in resfwdplot
+function brushRES(eventdata,executionMode) 
+% old FUNCTION which will be removed by 
 %
 %<a href="matlab: docsearchFS('brushRES')">Link to the help page for this function</a>
 %
@@ -356,4 +356,3 @@ disp(stri)
 
 end
 
-%FScategory:GUI
