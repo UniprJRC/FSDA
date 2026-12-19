@@ -1,5 +1,5 @@
 function brushDemoLauncher(demoType)
-%brushDemoLauncher Responsive launcher shared by brushRES, brushROB, and brushFAN.
+%brushDemoLauncher Responsive launcher shared by FSDA brushing demos.
 %
 % This helper builds a compact, resizable launcher for the interactive
 % brushing examples. The plots remain ordinary MATLAB figures so that the
@@ -191,7 +191,7 @@ resizeDetailsPanel(detailsPanel,[]);
             return
         end
 
-        isFANdemo = strcmp(cfg.FunctionName,'brushFAN');
+        isFANdemo = strcmp(cfg.FunctionName,'brushFANPlot');
         fanFigures = findall(groot,'Type','figure','Tag','pl_fan');
         if isFANdemo && isempty(fanFigures)
             stopLayoutMonitor();
@@ -281,7 +281,7 @@ function cfg = getDemoConfiguration(demoType)
 demoType = upper(char(demoType));
 switch demoType
     case 'RES'
-        cfg.FunctionName = 'brushRES';
+        cfg.FunctionName = 'brushForwardScaledResidualMonitoring';
         cfg.WindowTitle = 'Dynamic brushing from residual monitoring';
         cfg.Title = 'Brush the forward-search residual plots';
         cfg.Intro = ['Choose a dataset and run its example. Brush units in the ' ...
@@ -291,19 +291,14 @@ switch demoType
         cfg.BrushingResult = ['Units brushed in the forward scaled-residual plot appear ' ...
             'in the yX plot; the minimum-deletion-residual monitoring plot ' ...
             'shows their search-entry steps.'];
-        cfg.Items = {'Forbes dataset','Multiple regression', ...
-            'Multiple regression 2','Hawkins','Stack loss (y)', ...
-            'Stack loss (sqrt y)'};
+        cfg.Items = {'Stars data','Multiple regression','Hawkins data'};
         cfg.Details = {
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'
-            'Brushing units in the scaled-residual plot highlights the steps at which they enter the search and their positions in the yX plot.'};
+            'Stars data: inspect forward-search scaled-residual trajectories and brush units to see their search-entry steps and yX positions.'
+            'Multiple-regression data: inspect forward-search scaled-residual trajectories and brush units to see their search-entry steps and yX positions.'
+            'Hawkins data: inspect forward-search scaled-residual trajectories and brush units to see their search-entry steps and yX positions.'};
 
     case 'ROB'
-        cfg.FunctionName = 'brushROB';
+        cfg.FunctionName = 'brushRobustResidualIndexPlot';
         cfg.WindowTitle = 'Dynamic brushing from robust residuals';
         cfg.Title = 'Brush the robust residual index plot';
         cfg.Intro = ['Choose a dataset and run its example. Select units in the ' ...
@@ -312,19 +307,44 @@ switch demoType
             'predictor in X).'];
         cfg.BrushingResult = ['Units brushed in the robust residual index plot appear ' ...
             'in the yX plot.'];
-        cfg.Items = {'Forbes dataset','Multiple regression', ...
-            'Multiple regression (2)','Hawkins','Stack loss (y)', ...
-            'Stack loss (sqrt y)'};
+        cfg.Items = {'Stars data','Multiple regression','Hawkins data'};
         cfg.Details = {
-            'Forbes data: least-median-of-squares fit. Brush unusual residuals to highlight the corresponding observations in the yX plot.'
-            'Multiple-regression data: MM regression with 95% efficiency and three predictors. Brushing links flagged units to the yX plot.'
-            'The same multiple-regression data fitted by MM regression with 90% efficiency, for comparison with the previous example.'
-            'Hawkins data: S-regression with eight predictors. Brush unusual residuals and inspect the corresponding units in the yX plot.'
-            'Stack-loss data fitted by least trimmed squares using the original response scale.'
-            'The same stack-loss data fitted by least trimmed squares after taking the square root of the response.'};
+            'Stars data: robust least-median-of-squares fit. Brush residuals to highlight the corresponding units in the yX plot.'
+            'Multiple-regression data: MM regression with 95% efficiency and three predictors. Brush residuals to highlight units in the yX plot.'
+            'Hawkins data: S-regression with eight predictors. Brush residuals to highlight the corresponding units in the yX plot.'};
+
+    case 'SBDP'
+        cfg.FunctionName = 'brushSRegressionResidualsVsBreakdownPoint';
+        cfg.WindowTitle = 'Dynamic brushing from S-regression residual monitoring';
+        cfg.Title = 'Brush S-regression residuals as breakdown point varies';
+        cfg.Intro = ['Choose a dataset and run its example. Brush residual ' ...
+            'trajectories across breakdown-point values to highlight the ' ...
+            'corresponding units in the yX plot.'];
+        cfg.BrushingResult = ['Units brushed in the S-regression residual ' ...
+            'monitoring plot are highlighted in the yX plot.'];
+        cfg.Items = {'Stars data','Multiple regression','Hawkins data'};
+        cfg.Details = {
+            'Stars data: monitor scaled S-regression residuals across breakdown-point values.'
+            'Multiple-regression data: monitor scaled S-regression residuals across breakdown-point values.'
+            'Hawkins data: monitor scaled S-regression residuals across breakdown-point values.'};
+
+    case 'MMEFF'
+        cfg.FunctionName = 'brushMMRegressionResidualsVsEfficiency';
+        cfg.WindowTitle = 'Dynamic brushing from MM-regression residual monitoring';
+        cfg.Title = 'Brush MM-regression residuals as efficiency varies';
+        cfg.Intro = ['Choose a dataset and run its example. Brush residual ' ...
+            'trajectories across efficiency values to highlight the ' ...
+            'corresponding units in the yX plot.'];
+        cfg.BrushingResult = ['Units brushed in the MM-regression residual ' ...
+            'monitoring plot are highlighted in the yX plot.'];
+        cfg.Items = {'Stars data','Multiple regression','Hawkins data'};
+        cfg.Details = {
+            'Stars data: monitor scaled MM-regression residuals across efficiency values.'
+            'Multiple-regression data: monitor scaled MM-regression residuals across efficiency values.'
+            'Hawkins data: monitor scaled MM-regression residuals across efficiency values.'};
 
     case 'FAN'
-        cfg.FunctionName = 'brushFAN';
+        cfg.FunctionName = 'brushFANPlot';
         cfg.WindowTitle = 'Dynamic brushing from a FAN plot';
         cfg.Title = 'Brush the forward-search FAN plot';
         cfg.Intro = ['Choose a dataset and run its example. Brush trajectories ' ...
@@ -370,6 +390,8 @@ end
 demoTitles = {
     'Dynamic brushing from residual monitoring'
     'Dynamic brushing from robust residuals'
+    'Dynamic brushing from S-regression residual monitoring'
+    'Dynamic brushing from MM-regression residual monitoring'
     'Dynamic brushing from a FAN plot'
     'Example of robust dynamic brushing starting from the monitoring residuals plot'
     'Example of robust dynamic brushing starting from the index plot of residuals'

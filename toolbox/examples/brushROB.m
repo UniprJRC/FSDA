@@ -12,7 +12,7 @@ function brushROB(eventdata,executionMode)
 %
 % Optional input arguments:
 %
-% eventdata  : scalar integer (from 1 to 6). Automatic code execution
+% eventdata  : scalar integer (from 1 to 3). Automatic code execution
 %              without user interaction. This option enables to perform in
 %              an automatic way the code associated with a particular
 %              radiobutton in the GUI
@@ -56,8 +56,8 @@ function brushROB(eventdata,executionMode)
 %}
 %
 %{
-    %% Run examples associated with radiobuttons 1 to 6.
-    for j=1:6
+    %% Run examples associated with radiobuttons 1 to 3.
+    for j=1:3
         brushROB(j);
     end
 %}
@@ -107,7 +107,7 @@ if nargin < 1
     
     % Include on the left the radio buttons
     
-    uicontrol('Style','Radio','String','Forbes dataset','Units','normalized',...
+    uicontrol('Style','Radio','String','Stars data','Units','normalized',...
         'pos',[sx 0.9 wid hei],'parent',h,'HandleVisibility','off','FontSize',fontsizesmall,'FontName',fontname);
     annotation('textbox',[sx 0.87 0.1 hei],'String','LMS','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
     %
@@ -115,21 +115,9 @@ if nargin < 1
         'pos',[sx 0.8 wid hei],'parent',h,'HandleVisibility','off','FontSize',fontsizesmall,'FontName',fontname);
     annotation('textbox',[sx 0.77 0.2 hei],'String','MM with eff=0.95','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
     %
-    uicontrol('Style','Radio','String','Multiple regression (2)','Units','normalized',...
+    uicontrol('Style','Radio','String','Hawkins data','Units','normalized',...
         'pos',[sx 0.7 wid hei],'parent',h,'HandleVisibility','off','FontSize',fontsizesmall,'FontName',fontname);
-    annotation('textbox',[sx 0.67 0.2 hei],'String','MM with eff=0.90','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
-    %
-    uicontrol('Style','Radio','String','Hawkins','Units','normalized',...
-        'pos',[sx 0.6 wid hei],'parent',h,'HandleVisibility','off','FontSize',fontsizesmall,'FontName',fontname);
-    annotation('textbox',[sx 0.57 0.2 hei],'String','S with bdp=0.5','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
-    %
-    uicontrol('Style','Radio','String','Stack loss (y)','Units','normalized',...
-        'pos',[sx 0.5 wid hei],'parent',h,'HandleVisibility','off','FontSize',fontsizesmall,'FontName',fontname);
-    annotation('textbox',[sx 0.47 0.2 hei],'String','LTS','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
-    %
-    uicontrol('Style','Radio','String','Stack loss (sqrt y)','Units','normalized',...
-        'pos',[sx 0.4 wid hei],'parent',h,'HandleVisibility','off','FontSize',fontsizesmall,'FontName',fontname);
-    annotation('textbox',[sx 0.37 0.2 hei],'String','LTS','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
+    annotation('textbox',[sx 0.67 0.2 hei],'String','S regression','EdgeColor','none','FontSize',fontsizesmall,'FontName',fontname);
     %
     str = sprintf(['\n'...
         'To explore how dynamic brushing works, select one of the radio buttons on the left. \n\n' ...
@@ -183,9 +171,7 @@ end
         end
 
         if forceInteractive
-            exampleNames={'Forbes dataset','Multiple regression', ...
-                'Multiple regression (2)','Hawkins','Stack loss (y)', ...
-                'Stack loss (sqrt y)'};
+            exampleNames={'Stars data','Multiple regression','Hawkins data'};
             if ~isnumeric(eventdata) || ~isreal(eventdata) || ...
                     ~isscalar(eventdata) || eventdata~=fix(eventdata) || ...
                     eventdata<1 || eventdata>numel(exampleNames)
@@ -231,10 +217,11 @@ end
         end
         end
         
-        if InputScalarInteger==1 || strcmp(stringselected,'Forbes dataset')
-            forbes=load('forbes.txt');
-            y=forbes(:,2);
-            X=forbes(:,1);
+        if InputScalarInteger==1 || strcmp(stringselected,'Stars data')
+            starsData=load('stars');
+            stars=starsData.stars;
+            X=stars{:,1};
+            y=stars{:,2};
             [out]=LXS(y,X,'nsamp',0,'yxsave',1);
             
             if InputScalarInteger==0
@@ -271,29 +258,8 @@ end
             
             resindexplot(out,'databrush',databrush);
             
-        elseif InputScalarInteger==3 || strcmp(stringselected,'Multiple regression (2)')
-            %% Multiple regression data (2)
-            multiple_regression=load('multiple_regression.txt');
-            y=multiple_regression(:,4);
-            X=multiple_regression(:,1:3);
-            % LMS using 1000 subsamples
-            [out]=MMreg(y,X,'Snsamp',500,'eff',0.90,'yxsave',1);
-            
-            if InputScalarInteger == 0
-                % plot residuals using brushing
-                databrush=struct;
-                databrush.bivarfit='';
-                databrush.selectionmode='Rect';
-                databrush.persist='';
-                databrush.Label='off';
-                databrush.RemoveLabels='off';
-            else
-                databrush='';
-            end
-            
-            resindexplot(out,'databrush',databrush,'numlab',{6});
-            
-        elseif InputScalarInteger==4  || strcmp(stringselected,'Hawkins')
+        elseif InputScalarInteger==3 || InputScalarInteger==4 || ...
+                strcmp(stringselected,'Hawkins data') || strcmp(stringselected,'Hawkins')
             %% Hawkins data
             hawkins=load('hawkins.txt');
             y=hawkins(:,9);
@@ -307,44 +273,6 @@ end
                 databrush.persist='';
                 databrush.Label='off';
                 databrush.RemoveLabels='off';
-            else
-                databrush='';
-            end
-            
-            resindexplot(out,'databrush',databrush);
-            
-        elseif InputScalarInteger==5  || strcmp(stringselected,'Stack loss (y)')
-            %% Stack loss data (original scale)
-            stack_loss=load('stack_loss.txt');
-            y=stack_loss(:,4);
-            X=stack_loss(:,1:3);
-            [out]=LXS(y,X,'nsamp',0,'lms',0,'yxsave',1);
-            
-            if InputScalarInteger == 0
-                databrush=struct;
-                databrush.bivarfit='2';
-                databrush.selectionmode='Rect';
-                databrush.persist='';
-                databrush.Label='off';
-                databrush.RemoveLabels='off';
-            else
-                databrush='';
-            end
-            
-            resindexplot(out,'databrush',databrush);
-            
-        elseif InputScalarInteger==6  || strcmp(stringselected,'Stack loss (sqrt y)')
-            %% Stack loss data (sqrt scale)
-            stack_loss=load('stack_loss.txt');
-            y=sqrt(stack_loss(:,4));
-            X=stack_loss(:,1:3);
-            [out]=LXS(y,X,'nsamp',0,'lms',0,'yxsave',1);
-            
-            if InputScalarInteger == 0
-                databrush=struct;
-                databrush.bivarfit='2';
-                databrush.selectionmode='Rect';
-                databrush.persist='';
             else
                 databrush='';
             end
