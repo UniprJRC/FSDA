@@ -1,3 +1,35 @@
+/*
+ * quickselectFSnwmex: weighted order statistic (C mex version of quickselectFSnw).
+ *
+ * Usage:
+ *   [kD, kW, kstar] = quickselectFSnwmex(D, W, p)
+ *   [kD, kW, kstar] = quickselectFSnwmex(D, W, p, inplace)
+ *   [kD, kW, kstar, Dr, Wr] = quickselectFSnwmex(...)
+ *
+ * Inputs:
+ *   D       - real double vector of data, n elements.
+ *   W       - real double vector of weights, n elements.
+ *   p       - order of the weighted quantile, 0 < p <= 1 (0.5: weighted median).
+ *   inplace - (optional) default 0: D and W are passed by value, i.e. the
+ *             function works on internal copies and D and W are not changed.
+ *             1: the function works directly on D and W, which are reordered (D is
+ *             also replaced by the W-signed data and W by |W|).
+ *             Use it only when D and W can be overwritten: MATLAB variables
+ *             that share their data with D or W are changed as well.
+ *
+ * Outputs:
+ *   kD, kW  - the weighted order statistic and its weight.
+ *   kstar   - its natural (1-based) position in the reordered arrays.
+ *   Dr, Wr  - (optional) the reordered data and weights, partitioned
+ *             around kstar.
+ *             As in quickselectFSnw, Dr and Wr have the original signs.
+ *
+ * Remark: n is taken from numel(D) and is no longer an input argument.
+ * For speed, the inputs are not checked.
+ *
+ * Compile: mex quickselectFSnwmex.c
+ */
+
 #include "mex.h"
 #include <math.h>
 #include <stdbool.h>
@@ -14,11 +46,29 @@ void
     double p;
     int n;
     
-    // Assign input variables to local variable.
-    D = mxGetPr(prhs[0]);
-    W = mxGetPr(prhs[1]);
+    int inplace;
+    mxArray *Dcopy = NULL, *Wcopy = NULL;
+    
+    // Get n, p and the optional in-place flag.
+    // REMARK: no checks are made on the inputs, for speed and clarity. D and
+    // W must be double vectors with the same number of elements, and 0<p<=1.
+    n = (int)mxGetNumberOfElements(prhs[0]);
     p = (double)mxGetScalar(prhs[2]);
-    n = (int)mxGetScalar(prhs[3]);
+    inplace = (nrhs > 3) && (mxGetScalar(prhs[3]) != 0);
+    
+    // Pass by value (default): work on internal copies of D and W.
+    if (inplace)
+    {
+        D = mxGetPr(prhs[0]);
+        W = mxGetPr(prhs[1]);
+    }
+    else
+    {
+        Dcopy = mxDuplicateArray(prhs[0]);
+        Wcopy = mxDuplicateArray(prhs[1]);
+        D = mxGetPr(Dcopy);
+        W = mxGetPr(Wcopy);
+    }
     
     // Output variable.
     double kD;
@@ -199,9 +249,32 @@ void
     kD = kD * original_sign;
     kW = kW * original_sign;
     
+    // If the reordered arrays are returned, give them the original signs
+    if (nlhs > 3)
+    {
+        for(int i = 0; i < n; i++)
+        {
+            if (!sWb[i])
+            {
+                D[i] = -D[i];
+                W[i] = -W[i];
+            }
+        }
+    }
+    
     // Free allocated memory
     mxFree(sW);
     mxFree(sWb);
+    
+    // Return the reordered arrays if requested, otherwise release the copies.
+    if (nlhs > 3)
+        plhs[3] = inplace ? mxDuplicateArray(prhs[0]) : Dcopy;
+    else if (Dcopy != NULL)
+        mxDestroyArray(Dcopy);
+    if (nlhs > 4)
+        plhs[4] = inplace ? mxDuplicateArray(prhs[1]) : Wcopy;
+    else if (Wcopy != NULL)
+        mxDestroyArray(Wcopy);
     
     // Return the values in output
     plhs[0]=mxCreateDoubleScalar(kD);

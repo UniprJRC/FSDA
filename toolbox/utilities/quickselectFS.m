@@ -1,4 +1,4 @@
-function [kE , varargout] = quickselectFS(A,k,kiniindex)
+function [kE , varargout] = quickselectFS(A,k,kiniindex,nmex,nsort)
 %quickselectFS finds the k-th order statistic
 %
 %<a href="matlab: docsearchFS('quickselectFS')">Link to the help function</a>
@@ -6,8 +6,8 @@ function [kE , varargout] = quickselectFS(A,k,kiniindex)
 % quickselectFS is a linear algorithm equivalent to quickselect (Hoare's
 % Find), which computes order statistics with an approach that avoids
 % recursion and repeated calls to partitioning functions.
-% REMARK: we also provide the mex counterpart, quickselectFSmex; see the
-% last example to understand how it works. 
+% REMARK: we also provide the mex counterpart, quickselectFSmex, with the
+% same interface; see the last example to understand how it works. 
 
 %
 % Required input arguments:
@@ -29,6 +29,26 @@ function [kE , varargout] = quickselectFS(A,k,kiniindex)
 %      ($O(n^2)$) is minimized and the average case performance is
 %      maximized.
 %      Example - 'kiniindex',1 
+%      Data Types - double
+%
+%  nmex: sample size from which the mex is used. Scalar.
+%      The mex function quickselectFSmex is used when numel(A) >= nmex,
+%      the interpreted code otherwise. If the mex file is not available,
+%      the interpreted code is always used. The default is 0 (always use
+%      the mex, if available); nmex = Inf always uses the interpreted code.
+%      For small n the interpreted code can be faster than the mex call:
+%      in intensive applications, see the last example to tune nmex on
+%      your machine.
+%      Arrays that are not double (e.g. single) always use the
+%      interpreted code.
+%      Example - 'nmex',Inf
+%      Data Types - double
+%
+%  nsort: sample size up to which sort is used. Scalar.
+%      When numel(A) <= nsort, the order statistic is found by sorting A,
+%      which is faster for small samples. The default is 0 (never sort).
+%      The output Asor is then fully sorted.
+%      Example - 'nsort',100
 %      Data Types - double
 %
 % Output:
@@ -110,69 +130,94 @@ function [kE , varargout] = quickselectFS(A,k,kiniindex)
 
 %{
     % Use the mex function quickselectFSmex.
-    % REMARK 1: it is necessary to pass the number of data elements.
-    % REMARK 2: if you are looking for the order statistic k, then you
-    % should pass to the function k-1, as in C the array index starts from
-    % zero. 
-    % REMARK 3: it is necessary to pass a modified copy of the data  
-    % as indicated in the example, as the function change the
-    % order of the elements in the original array (array is passed by
-    % reference).
+    % The mex function has the same interface as quickselectFS: k is the
+    % natural index of the order statistic (from 1 to n) and kiniindex is
+    % optional. By default Y is passed by value: the function works on an
+    % internal copy, so Y is not changed. The optional fourth argument
+    % inplace=1 makes the function work directly on Y, which is faster for
+    % very large arrays but reorders Y (and any variable sharing its data).
+    % REMARK: for speed, the mex function does not check its inputs.
 
-    T1 = 0; T2 = 0;
-    
-    for ii=1:10000
-    
-        n=1000;
-        Y=randn(n,1);
-        k=100;
-    
-       [k_star,Ysor] = quickselectFS(Y,k);
-    
-        a=tic;
-    
-        % The next line is necessary to break the link between Y and the
-        % copy which will be passed by reference to quickselectFSmex.
-        Y_copy = Y; Y_copy(end+1)=999; Y_copy(end)=[];
-    
-        k_star_mex   = aux.quickselectFSmex(Y_copy,n,k-1);
-        T1 = T1+toc(a);
-    
-        b = tic;
-        k_star_mex_2 = aux.quickselectFSmex(Y+0,n,k-1);
-        T2 = T2+toc(b);
-    
-    end
-    
-    disp('  ');
-    disp(['this is k_star        = ' num2str(k_star)]);
-    disp(['this is k_star_mex    = ' num2str(k_star_mex)]);
-    disp(['this is k_star_mex_2  = ' num2str(k_star_mex_2)]);
-    
-    % if zero, the sorted arrays are equal.
-    sum(Y_copy - Y)
-    
-    if T2<T1
-        disp(['Y+0 is more efficient than Y_copy. Time reduction:  ' num2str(((T1-T2)/T1)*100) '%'] );
-    else
-        disp(['Y_copy is more efficient than Y+0.  Time reduction: ' num2str(((T2-T1)/T2)*100) '%']');
-    end
+    n = 1000;
+    Y = randn(n,1);
+    k = 100;
 
+    k_star     = quickselectFS(Y,k);
+    k_star_mex = aux.quickselectFSmex(Y,k);          % Y is not changed
+    disp(['this is k_star      = ' num2str(k_star)]);
+    disp(['this is k_star_mex  = ' num2str(k_star_mex)]);
+
+    % with the oracular index kiniindex
+    k_star_mex_kini = aux.quickselectFSmex(Y,k,k);
+
+    % in place: Y is reordered, so that Y(k) is the k-th order statistic
+    k_star_inplace = aux.quickselectFSmex(Y,k,k,1);
+    disp(['this is Y(k) after the in-place call = ' num2str(Y(k))]);
+%}
+
+%{
+    %% Tune nmex and nsort for your machine.
+    % With small samples the overhead of the mex call may exceed its gain,
+    % and the interpreted code (or sort) can be faster. The difference is
+    % negligible in typical use, but in simulations or intensive
+    % applications it is worth choosing nmex and nsort for the machine.
+    nvec = round(10.^(1:0.25:4));
+    T = zeros(numel(nvec),3);           % sort, mex, interpreted
+    for i = 1:numel(nvec)
+        n = nvec(i); k = ceil(n/2); A = rand(n,1);
+        r = max(20, round(1e6/n));      % repetitions
+        t = tic; for j=1:r, quickselectFS(A,k,k,0,Inf); end; T(i,1) = toc(t)/r;
+        t = tic; for j=1:r, quickselectFS(A,k,k,0,0);   end; T(i,2) = toc(t)/r;
+        t = tic; for j=1:r, quickselectFS(A,k,k,Inf,0); end; T(i,3) = toc(t)/r;
+    end
+    loglog(nvec, 1e6*T, '-o'); grid on;
+    xlabel('n'); ylabel('time per call (\mus)');
+    legend('sort','mex','interpreted','Location','northwest');
+    % Choose nmex where the mex line crosses the interpreted one, e.g.
+    % nmex = 500, and call quickselectFS(A,k,[],nmex).
 %}
 
 %% Beginning of code
 
+n = numel(A);
+if nargin<3 || isempty(kiniindex), kiniindex = k; end
+if nargin<4, nmex  = 0; end
+if nargin<5, nsort = 0; end
+
+% Small samples: sort.
+if n <= nsort
+    A  = sort(A);
+    kE = A(k);
+    varargout{1} = A;
+    return
+end
+
+% Check only once per MATLAB session whether the mex file exists.
+persistent mexOK
+if isempty(mexOK)
+    mexOK = ~isempty(which('aux.quickselectFSmex'));
+end
+
+% Mex: A is passed by value, its reordered copy is returned in A.
+if mexOK && n >= nmex && isa(A,'double')
+    [kE, A] = aux.quickselectFSmex(A,k,kiniindex);
+    if nargout == 2
+        A(1:k-1) = sort(A(1:k-1));
+        varargout{1} = A;
+    end
+    return
+end
+
+% Interpreted code.
 % Initialise the two sentinels
 left    = 1;
-right   = numel(A);
+right   = n;
  
 % if we know that element in position kiniindex is "close" to the desired order
-% statistic k, than swap A(k) and A(kiniindex).
-if nargin>2
-    Ak    = A(k);
-    A(k)  = A(kiniindex);
-    A(kiniindex) = Ak;
-end
+% statistic k, than swap A(k) and A(kiniindex) (no effect if kiniindex = k).
+Ak    = A(k);
+A(k)  = A(kiniindex);
+A(kiniindex) = Ak;
     
 % pivot is chosen at fixed position k. 
 pivotIndex = k;

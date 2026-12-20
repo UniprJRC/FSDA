@@ -1,4 +1,4 @@
-function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p)
+function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort)
 % quickselectFSw finds the 100*p-th weighted order statistic for $0<p<1$
 %
 %<a href="matlab: docsearchFS('quickselectFSw')">Link to the help function</a>
@@ -10,8 +10,8 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p)
 % that make the following difference as small as possible:
 % $\sum_{i=1}^{k^{*}_{p} - 1} w_{i} - \sum_{i=k^{*}_{p}+1}^{n} w_{i}$.
 % The linear algorithm used for the computation extends quickselectFS.
-% REMARK: we also provide the mex counterpart, quickselectFSwmex; see the
-% last example to understand how it works. 
+% REMARK: we also provide the mex counterpart, quickselectFSwmex, with the
+% same interface; see the last example to understand how it works. 
 %
 %  Required input arguments:
 %
@@ -29,6 +29,29 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p)
 %      in partitioning the associated input data. Default is p=0.5, leading
 %      to the weighted median.
 %      Example - p,0.2
+%      Data Types - double
+%
+%  nmex: sample size from which the mex is used. Scalar.
+%      The mex function quickselectFSwmex is used when numel(D) >= nmex,
+%      the interpreted code otherwise. If the mex file is not available,
+%      the interpreted code is always used. The default is 0 (always use
+%      the mex, if available); nmex = Inf always uses the interpreted code.
+%      For small n the interpreted code can be faster than the mex call:
+%      in intensive applications, see the last example to tune nmex on
+%      your machine.
+%      If D or W are not double (e.g. single), the interpreted code is
+%      always used.
+%      Example - 'nmex',Inf
+%      Data Types - double
+%
+%  nsort: sample size up to which sort is used. Scalar.
+%      When numel(D) <= nsort, the weighted order statistic is found by
+%      sorting D, which is faster for small samples. The default is 0
+%      (never sort). The output Ds is then fully sorted. If more than one
+%      element satisfies the weighted order statistic conditions, sort
+%      returns the first one, which may differ from the one found by the
+%      quickselect approach.
+%      Example - 'nsort',100
 %      Data Types - double
 %
 % Output:
@@ -292,34 +315,53 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p)
 
 %{
     % Use the mex function quickselectFSwmex.
-    % REMARK 1: it is necessary to pass the number of data elements.
-    % REMARK 2: it is necessary to pass a modified copy of the data and 
-    % weight arrays as indicated in the example, as the function change the
-    % order of the elements in the original arrays (variables are passed by
-    % reference).
+    % The mex function has the same interface as quickselectFSw. By default
+    % D and W are passed by value: the function works on internal copies,
+    % so D and W are not changed. The optional fourth argument inplace=1
+    % makes the function work directly on D and W, which are reordered.
+    % REMARK: for speed, the mex function does not check its inputs.
 
     N = 10000;
-    D=randperm(N);
+    D = randperm(N);
     W = abs(randn(N,1));
     W = W/sum(W);
-
     p = 0.5;
-    [wm , ww , kstar, wdSort]  = quickselectFSw(D,W,p);
 
-    % The next two lines are necessary to break the link between D and the
-    % copy which will be passed by reference to quickselectFSwmex
-    D_copy = D; D_copy(end+1)=999; D_copy(end)=[]; 
-    W_copy = W; W_copy(end+1)=999; W_copy(end)=[]; 
-    wm_mex = aux.quickselectFSwmex(D_copy,W_copy,0.5,N);
+    [wm , ww , kstar, wdSort]  = quickselectFSw(D,W,p);
+    [wm_mex, ww_mex, kstar_mex] = aux.quickselectFSwmex(D,W,p);   % D, W not changed
 
     disp('  ');
     disp(['this is wm      = ' num2str(wm)]);
     disp(['this is wm_mex  = ' num2str(wm_mex)]);
 
-    % if zero, the sorted arrays are equal. 
-    sum(W_copy    - wdSort(:,2))
-    sum(D_copy(:) - wdSort(:,1))
+    % in place: D and W are reordered as in the second output of quickselectFSw
+    D = D(:);
+    aux.quickselectFSwmex(D,W,p,1);
+    % if zero, the reordered arrays are equal.
+    sum(W - wdSort(:,2))
+    sum(D - wdSort(:,1))
+%}
 
+%{
+    %% Tune nmex and nsort for your machine.
+    % With small samples the overhead of the mex call may exceed its gain,
+    % and the interpreted code (or sort) can be faster. The difference is
+    % negligible in typical use, but in simulations or intensive
+    % applications it is worth choosing nmex and nsort for the machine.
+    nvec = round(10.^(1:0.25:4));
+    T = zeros(numel(nvec),3);           % sort, mex, interpreted
+    for i = 1:numel(nvec)
+        n = nvec(i); D = rand(n,1); W = rand(n,1);
+        r = max(20, round(1e6/n));      % repetitions
+        t = tic; for j=1:r, quickselectFSw(D,W,0.5,0,Inf); end; T(i,1) = toc(t)/r;
+        t = tic; for j=1:r, quickselectFSw(D,W,0.5,0,0);   end; T(i,2) = toc(t)/r;
+        t = tic; for j=1:r, quickselectFSw(D,W,0.5,Inf,0); end; T(i,3) = toc(t)/r;
+    end
+    loglog(nvec, 1e6*T, '-o'); grid on;
+    xlabel('n'); ylabel('time per call (\mus)');
+    legend('sort','mex','interpreted','Location','northwest');
+    % Choose nmex where the mex line crosses the interpreted one, e.g.
+    % nmex = 500, and call quickselectFSw(D,W,0.5,nmex).
 %}
 
 %% Beginning of code
@@ -334,6 +376,40 @@ position = -1;
 if nargin<3 || p<0 %|| p>1
     p=0.5;
 end
+if nargin<4, nmex  = 0; end
+if nargin<5, nsort = 0; end
+
+% Small samples: sort.
+if n <= nsort
+    [D, idx] = sort(D(:));
+    W     = W(idx);
+    W     = W(:);
+    cW    = cumsum(W);
+    kstar = find(cW >= p*cW(end) - eps(cW(end))*100, 1);
+    kD    = D(kstar);
+    kW    = W(kstar);
+    varargout{1} = [D , W];
+    return
+end
+
+% Check only once per MATLAB session whether the mex file exists.
+persistent mexOK
+if isempty(mexOK)
+    mexOK = ~isempty(which('aux.quickselectFSwmex'));
+end
+
+% Mex: D and W are passed by value, their reordered copies are returned.
+if mexOK && n >= nmex && isa(D,'double') && isa(W,'double')
+    [kD, kW, kstar, D, W] = aux.quickselectFSwmex(D,W,p);
+    if nargout == 4
+        D = [D(:) , W(:)];
+        D(1:kstar-1,:) = sortrows(D(1:kstar-1,:));
+        varargout{1} = D;
+    end
+    return
+end
+
+% Interpreted code.
 
 % 2. Data values and weights collapse in a nx2 column vector and move in pairs
 D = [D(:) , W(:)];
@@ -343,7 +419,7 @@ k = ceil(n*p);
 
 % 3b. p is modified to treat the general case when sum of weights > 0 
 % but different than 1
-sumW = sum(W); tol = eps(sumW) * 100; %TO DO: ADOPT IN MEX
+sumW = sum(W); tol = eps(sumW) * 100; % the same tolerance is used in the mex
 p = p*sumW;
 
 % 4. The external loop checks the condition on weights (point 6),  

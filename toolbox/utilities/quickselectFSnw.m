@@ -1,4 +1,4 @@
-function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p)
+function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort)
 % quickselectFSnw extends quickselectFSw to negative weights
 %
 %<a href="matlab: docsearchFS('quickselectFSnw')">Link to the help function</a>
@@ -24,6 +24,29 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p)
 %      in partitioning the associated input data. Default is p=0.5, leading
 %      to the weighted median.
 %      Example - p,0.2
+%      Data Types - double
+%
+%  nmex: sample size from which the mex is used. Scalar.
+%      The mex function quickselectFSnwmex is used when numel(D) >= nmex,
+%      the interpreted code otherwise. If the mex file is not available,
+%      the interpreted code is always used. The default is 0 (always use
+%      the mex, if available); nmex = Inf always uses the interpreted code.
+%      For small n the interpreted code can be faster than the mex call:
+%      in intensive applications, see the last example to tune nmex on
+%      your machine.
+%      If D or W are not double (e.g. single), the interpreted code is
+%      always used.
+%      Example - 'nmex',Inf
+%      Data Types - double
+%
+%  nsort: sample size up to which sort is used. Scalar.
+%      When numel(D) <= nsort, the weighted order statistic is found by
+%      sorting D, which is faster for small samples. The default is 0
+%      (never sort). The output Ds is then fully sorted. If more than one
+%      element satisfies the weighted order statistic conditions, sort
+%      returns the first one, which may differ from the one found by the
+%      quickselect approach.
+%      Example - 'nsort',100
 %      Data Types - double
 %
 % Output:
@@ -76,7 +99,11 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p)
 %
 % As for quickselectFSw, we also provide the mex counterpart starting from
 % code written in FORTRAN in collaboration with Ian Barrodale. The mex file
-% is quickselectFSnwmex.
+% is quickselectFSnwmex and has the same interface:
+% [kD, kW, kstar] = quickselectFSnwmex(D,W,p). D and W are passed by value
+% (not changed); the optional fourth argument inplace=1 makes the function
+% work directly on D and W. For speed, the mex function does not check its
+% inputs.
 %
 % See also: quickselectFSw
 %
@@ -190,6 +217,65 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p)
 %}
 
 
+%{
+    %% Tune nmex and nsort for your machine.
+    % With small samples the overhead of the mex call may exceed its gain,
+    % and the interpreted code (or sort) can be faster. The difference is
+    % negligible in typical use, but in simulations or intensive
+    % applications it is worth choosing nmex and nsort for the machine.
+    nvec = round(10.^(1:0.25:4));
+    T = zeros(numel(nvec),3);           % sort, mex, interpreted
+    for i = 1:numel(nvec)
+        n = nvec(i); D = rand(n,1); W = randn(n,1);
+        r = max(20, round(1e6/n));      % repetitions
+        t = tic; for j=1:r, quickselectFSnw(D,W,0.5,0,Inf); end; T(i,1) = toc(t)/r;
+        t = tic; for j=1:r, quickselectFSnw(D,W,0.5,0,0);   end; T(i,2) = toc(t)/r;
+        t = tic; for j=1:r, quickselectFSnw(D,W,0.5,Inf,0); end; T(i,3) = toc(t)/r;
+    end
+    loglog(nvec, 1e6*T, '-o'); grid on;
+    xlabel('n'); ylabel('time per call (\mus)');
+    legend('sort','mex','interpreted','Location','northwest');
+    % Choose nmex where the mex line crosses the interpreted one, e.g.
+    % nmex = 500, and call quickselectFSnw(D,W,0.5,nmex).
+%}
+
+%% Input data size and optional arguments
+n = length(D);
+% Default is to compute the weighted median
+if nargin<3 || p<0 %|| p>1
+    p=0.5;
+end
+if nargin<4, nmex  = 0; end
+if nargin<5, nsort = 0; end
+
+% Small samples: sort the W-signed data, as in Arce (1998).
+if n <= nsort
+    sW = sign(W(:));
+    [D, idx] = sort(sW .* D(:));
+    W     = abs(W(idx));
+    W     = W(:);
+    sW    = 2*(sW(idx)==1) - 1;      % original signs, as in the post-processing
+    cW    = cumsum(W);
+    kstar = find(cW >= p*cW(end) - eps(cW(end))*100, 1);
+    kD    = D(kstar) * sW(kstar);
+    kW    = W(kstar) * sW(kstar);
+    varargout{1} = [D .* sW , W .* sW];
+    return
+end
+
+% Check only once per MATLAB session whether the mex file exists.
+persistent mexOK
+if isempty(mexOK)
+    mexOK = ~isempty(which('aux.quickselectFSnwmex'));
+end
+
+% Mex: D and W are passed by value, their reordered copies are returned.
+if mexOK && n >= nmex && isa(D,'double') && isa(W,'double')
+    [kD, kW, kstar, D, W] = aux.quickselectFSnwmex(D,W,p);
+    varargout{1} = [D(:) , W(:)];
+    return
+end
+
 %% Pre-processing to apply Arce (1998)
 
 % Arce(1998) step 1a : take the sign of weights
@@ -207,16 +293,10 @@ sWb  = logical(sW==1);
 
 %% Beginning of code
 
-% 0. Input data size, sentinels and position as in quickselectFS
-n        = length(D);
+% 0. Sentinels and position as in quickselectFS (n and p are set above)
 left     = 1;
 right    = n;
 position = -1;
-
-% 1. Default is to compute the weighted median
-if nargin<3 || p<0 %|| p>1
-    p=0.5;
-end
 
 % 2. Data values and weights collapse in a nx2 column vector and move in pairs
 D = [D(:) , W(:)];
@@ -226,7 +306,7 @@ k = ceil(n*p);
 
 % 3b. p is modified to treat the general case when sum of weights > 0 
 % but different than 1
-sumW = sum(W); tol = eps(sumW) * 100; %TO DO: ADOPT IN MEX
+sumW = sum(W); tol = eps(sumW) * 100; % the same tolerance is used in the mex
 p = p*sumW;
 
 % 4. The external loop checks the condition on weights (point 6),  
