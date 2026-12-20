@@ -2,7 +2,7 @@
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/UniprJRC/FSDA)](https://github.com/UniprJRC/FSDA/releases/latest)
 ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/UniprJRC/FSDA)
 [![View FSDA on File Exchange](https://www.mathworks.com/matlabcentral/images/matlab-file-exchange.svg)](https://www.mathworks.com/matlabcentral/fileexchange/72999-fsda)
-[![Documentation](https://img.shields.io/badge/HTML_Documentation-Mathworks_style-chocolate.svg)](http://rosa.unipr.it/FSDA/guide.html) 
+[![Documentation](https://img.shields.io/badge/HTML_Documentation-Mathworks_style-chocolate.svg)](https://rosa.unipr.it/FSDA/guide.html) 
 [![DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.chemolab.2012.03.017-blue.svg?style=flat-square&logo=crossref&logoColor=white)](https://doi.org/10.1016/j.chemolab.2012.03.017)
 
 [![Hits](https://hits.sh/github.com/UniprJRC/FSDA.svg?extraCount=9846)](https://hits.sh/github.com/UniprJRC/FSDA/)
@@ -31,13 +31,22 @@ Give a ⭐️ if you like this project!
 # [Flexible Robust Statistics Data Analysis](https://github.com/UniprJRC/FSDA/)
 
 
-## FSDA release  2026a is out. (June 2026)
+## FSDA release 2026b is out. (December 2026)
 
 
 | New Features and Changes |
 | --- |
-| [Release notes (HTML file)](http://rosa.unipr.it/FSDA/release_notes.html)
-| <a href="https://youtu.be/Zbljv0AiYXs">   Release notes (YouTube video) <img src="https://upload.wikimedia.org/wikipedia/commons/b/b8/YouTube_Logo_2017.svg" alt="YouTube Logo" width="100"></a>|
+| [Release notes (HTML file)](https://rosa.unipr.it/FSDA/release_notes.html) |
+| Highlights include robust diagnostics for missing data, robust clustering for directional data, Benford analysis, robust time-series developments, and interactive brushing tools. |
+<br>
+
+
+## FSDA release 2026a (June 2026)
+
+
+| New Features and Changes |
+| --- |
+| <a href="https://youtu.be/Zbljv0AiYXs">Release notes (YouTube video) <img src="https://upload.wikimedia.org/wikipedia/commons/b/b8/YouTube_Logo_2017.svg" alt="YouTube Logo" width="100"></a> |
 <br>
 
 
@@ -59,6 +68,8 @@ In order to run the new features run the file below and enjoy!!!
 ## Running Examples on MATLAB Online
 
 Get started with some example scripts right away using MATLAB Online. You can view or run each of the examples listed below. Sample data are downloaded when executing the scripts.
+
+Interactive brushing demos are available from the [FSDA examples page](https://rosa.unipr.it/FSDA/examples.html#interactive-tools), which links to their MATLAB source files and provides buttons to open them in MATLAB Online. The demos are `brushRobustResidualIndexPlot`, `brushForwardScaledResidualMonitoring`, `brushFANPlot`, `brushSRegressionResidualsVsBreakdownPoint`, and `brushMMRegressionResidualsVsEfficiency`. Brushing links selected units to the yXplot (the linked plots of response y against each predictor in X).
 
 FSDA has a series of functions which complement those of the Statistics and Machine Learning toolbox.
 
@@ -149,41 +160,9 @@ For a preview see [http://rosa.unipr.it/fsda_video.html](http://rosa.unipr.it/fs
 
 # Installing the toolbox
 
-The installation procedure is fully automatic if FSDA is installed through Get Adds-Ons inside MATLAB.
+Installation is automatic when FSDA is installed through **Get Add-Ons** in MATLAB. The full FSDA help is hosted online. Local MATLAB help files are pointers to the corresponding online pages, so an Internet connection is required to read the documentation.
 
-The most critical part of the installation concerns the FSDA
-documentation system, which consists in a series of HTML files that
-follow the typical MATLAB style and are completely integrated inside the
-MATLAB documentation system.
-
-The html help files can
-be found in the Supplemental Software tab** which appears at the
-    bottom of the Doc Center home page (see screenshot below)**.**
-
-
-<img src="./images/image11.png" alt="drawing" width="250"/>
-
-
-
-Similarl to what happens for the MATLAB documentation, the FSDA documentation is shown in a different way depending on the User Preferences.
-
-**Inside Preferences the Documentation Location is "Web"**.
-
-In this case every time the user the user tries to access FSDA documentation it will be redirected to the appropriate page inside http://rosa.unipr.it/FSDA (of course in this case Internet connection is required).
-
-**Inside Preferences the Documentation Location is "Installed Locally"**.
-
-In this case the user has installed the documentation locally.
-The first time the user tries to access the FSDA documentation, there is a menu "Copy FSDA HTML help files" which alertes the user that the FSDA help files need to be copied in the local documentation folder. 
-
-
-<img src="./images/imageCopyFiles.png" alt="drawing" width="450"/>
-
-If the user clicks on Yes the files will be copied under the subfolder help of the documentation root folder. If the user clicks on No the user will be redirected to the on line documentation of FSDA.
-
-*Remark*: in order to understand the path of your documentation root folder in your machine it is enough to type docroot in the prompt.
-
- If everything went well independently of your Documentation Location prefereces you should be able to see the **The FSDA entry page**, as shown below:
+After installation, run `docsearchFS` in MATLAB to open the FSDA documentation home page. The examples, function reference, and tutorials are available there. The page is shown below:
 
 ![](./images/image8.png)
 
@@ -227,7 +206,7 @@ below).
 
 Of course clicking on the button
 ![](./images/image23.png) it is possible to browse in alphabetical
-order the documentation of the 210 functions present inside the FSDA
+order the documentation of all functions present inside the FSDA
 toolbox (see screenshot below).
 
 ![](./images/image24.png)
@@ -340,19 +319,12 @@ Installation notes (details)
     
 ![](./images/image3.png)
 
-2.  when FSDA is installed three
-    APPS (brushRES, brushFAN and brushROB) are automatically installed:
-
-![](./images/image4.png)
-
-Remark: if the three APPS have not been automatically installed, you can
-easily install them manually by double clicking on the files
-brushFAN.mlappinstall, brushRES.mlappinstall and brushROB.mlappinstall
-contained in the subfolder (FSDAfolder)/toolbox/apps.
-
-
-> These APPS are graphical user interfaces conceived to demonstrate some
-> functionalities of FSDA.
+2.  The legacy <code>brushRES</code>, <code>brushROB</code> and
+    <code>brushFAN</code> app installers are no longer included. Use the
+    interactive brushing demos listed on the
+    [FSDA examples page](https://rosa.unipr.it/FSDA/examples.html#interactive-tools).
+    The page links to the MATLAB source files and provides buttons to open
+    them in MATLAB Online.
 
 
 3.  Three example files named
