@@ -79,7 +79,7 @@ function T = getTickers(varargin)
 %                   This variable is present only if RankByCap=true.
 %               The first row contains the market index if IncludeIndex=true.
 %
-% See also: getYahoo, getFundamentals, rsindex, candle, movavg
+% See also: getYahoo, getFundamentals
 %
 % References:
 %
