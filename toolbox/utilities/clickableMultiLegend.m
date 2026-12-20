@@ -91,8 +91,7 @@ function [varargout] = clickableMultiLegend(varargin)
      figure;
      plot(z(:,32:5:56),'LineWidth',3)
      grid on;
-     hlegend=clickableMultiLegend(names, 'Location',
-     'NorthWest','FontSize',14);
+     hlegend=clickableMultiLegend(names, 'Location','NorthWest','FontSize',14);
 %}
 
 %{
