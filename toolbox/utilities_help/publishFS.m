@@ -4644,10 +4644,10 @@ for i=1:numel(lines)
         '(?i)^[ \t]*%[ \t]*Required[ \t]*Toolboxes[ \t]*:[ \t]*(.*?)\s*$', ...
         'tokens','once');
     if ~isempty(requirementToken)
-        requirement=strtrim(requirementToken{1});
-        if ~isempty(requirement)
-            requirements{end+1}=requirement; %#ok<AGROW>
-        end
+        toolboxNames=regexp(requirementToken{1},'[,;]','split');
+        toolboxNames=strtrim(toolboxNames);
+        toolboxNames=toolboxNames(~cellfun('isempty',toolboxNames));
+        requirements=[requirements toolboxNames]; %#ok<AGROW>
         keepLine(i)=false;
     end
 end
