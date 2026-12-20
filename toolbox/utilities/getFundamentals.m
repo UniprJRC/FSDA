@@ -70,7 +70,7 @@ function T = getFundamentals(ticker, varargin)
 %               Finance through Python yfinance module.
 %
 %
-% See also: getYahoo, getTickers, rsindex, candle, movavg
+% See also: getYahoo, getTickers
 %
 % References:
 %
