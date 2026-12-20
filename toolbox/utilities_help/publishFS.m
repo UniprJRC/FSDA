@@ -3646,6 +3646,9 @@ if evalCode==true
             strjoin(SkippedExampleTitles,'; '));
     end
 
+    % Each example runs in the same MATLAB session. Reset the RNG before
+    % each cell so legacy rand/randn syntax in one example does not
+    % affect execution of the next example.
     % Create a temporary file with all the examples which must be executed
     % ExToExec= string which contains the examples which must be executed
     ExToExec='';
@@ -3656,7 +3659,7 @@ if evalCode==true
         if executeListEx(i)
             ExToExecStr{ij}=['Example_' num2str(i)];
             ij=ij+1;
-            ExToExec=[[ExToExec char(13) '%% Ex' num2str(i)] char(13) listEx{i,3}];
+            ExToExec=[ExToExec char(13) '%% Ex' num2str(i) char(13) 'rng(''default'');' char(13) listEx{i,3}];
 
             % ExToExec=[ExToExec '%% Ex' num2str(i) listEx{i,3}];
             numexToExec=numexToExec+1;
@@ -3669,7 +3672,7 @@ if evalCode==true
             if executeExtraListEx(i)
                 ExToExecStr{ij}=['ExtraExample_' num2str(i)];
                 ij=ij+1;
-                ExToExec=[[ExToExec char(13) '%% ExExtra' num2str(i)] char(13) listExtraEx{i,3}];
+                ExToExec=[ExToExec char(13) '%% ExExtra' num2str(i) char(13) 'rng(''default'');' char(13) listExtraEx{i,3}];
                 % ExToExec=[ExToExec '%% ExExtra' num2str(i) listExtraEx{i,3}];
                 numextraexToExec=numextraexToExec+1;
             end
@@ -3800,6 +3803,10 @@ if evalCode==true
             filexsl=[path2privateFS filesep 'mxdom2simplehtml.xsl'];
             fstringHTML=char(transformToString(tr, AbsoluteFilename, filexsl));
         end
+
+        % Leave the MATLAB session out of legacy RNG mode after
+        % all examples have been evaluated.
+        rng('default');
 
         totex=numexToExec+numextraexToExec;
         texttoadd=cell(totex,1);

@@ -15,6 +15,8 @@ function outHELP=CreateFSDAhelpFiles(varargin)
 %            uncertain bibliography duplicate candidates.
 %            outHELP.ExampleErrors is a two-column cell array containing
 %            function names and example execution error messages.
+%            In functionPattern test mode, outHELP.TestMode is true and
+%            outHELP.SelectedFunctions lists the routines that were run.
 %            outHELP.DuplicateReferences contains possible duplicate pairs
 %            for manual review; its first row contains the column headings.
 %
@@ -24,16 +26,23 @@ function outHELP=CreateFSDAhelpFiles(varargin)
 %                   Default false.
 %   'openBrowser' : Open the alphabetical list, category list, and
 %                   bibliography in the default browser. Default true.
+%   'functionPattern' : Run examples only for function names matching a
+%                       wildcard pattern. Specify one pattern, such as
+%                       'brush*', 'a*', or '[b-d]*'. This test mode requires
+%                       'evalCode',true and skips the website rebuild.
 %
 % Example:
 %   outHELP=CreateFSDAhelpFiles('force',true,'evalCode',true, ...
 %       'openBrowser',false);
+%   outTest=CreateFSDAhelpFiles('evalCode',true, ...
+%       'functionPattern','brush*');
 %
 % Copyright 2008-2026.
 % Written by FSDA team
 
 % Parse name-value options.
-optionValues=struct('force',false,'evalCode',false,'openBrowser',true);
+optionValues=struct('force',false,'evalCode',false,'openBrowser',true, ...
+    'functionPattern','');
 optionNames=fieldnames(optionValues);
 if mod(numel(varargin),2)~=0
     error('FSDA:CreateFSDAhelpFiles:NameValuePairs', ...
@@ -55,15 +64,31 @@ for optionIndex=1:2:numel(varargin)
     end
     optionName=optionNames{nameIndex};
     optionValue=varargin{optionIndex+1};
-    if ~islogical(optionValue) || ~isscalar(optionValue)
-        error('FSDA:CreateFSDAhelpFiles:InvalidOptionValue', ...
-            'Option %s must have a scalar logical value.',optionName)
+    if strcmp(optionName,'functionPattern')
+        if isstring(optionValue) && isscalar(optionValue)
+            optionValue=char(optionValue);
+        end
+        if ~ischar(optionValue) || size(optionValue,1)~=1
+            error('FSDA:CreateFSDAhelpFiles:InvalidFunctionPattern', ...
+                'Option functionPattern must be a character vector or scalar string.')
+        end
+        optionValue=strtrim(optionValue);
+        if isempty(optionValue)
+            error('FSDA:CreateFSDAhelpFiles:InvalidFunctionPattern', ...
+                'Option functionPattern must not be empty.')
+        end
+    else
+        if ~islogical(optionValue) || ~isscalar(optionValue)
+            error('FSDA:CreateFSDAhelpFiles:InvalidOptionValue', ...
+                'Option %s must have a scalar logical value.',optionName)
+        end
     end
     optionValues.(optionName)=optionValue;
 end
 force=optionValues.force;
 evalCode=optionValues.evalCode;
 openBrowser=optionValues.openBrowser;
+functionPattern=optionValues.functionPattern;
 
 originalFolder=pwd;
 directoryCleanup=onCleanup(@() cd(originalFolder));
@@ -92,6 +117,83 @@ list=findDir(FSDAroot,'InclDir',InclDir,'ExclDir',ExclDir);
 
 disp('List of files which have been excluded (with path)')
 disp(FilesExcluded(:,[1 9]))
+
+% A pattern selects a test-only path. Do this before removing or rebuilding
+% FSDAweb so the existing website remains untouched.
+if ~isempty(functionPattern)
+    if ~evalCode
+        error('FSDA:CreateFSDAhelpFiles:FunctionPatternRequiresEvalCode', ...
+            'Set evalCode to true when functionPattern is specified.')
+    end
+
+    patternExpression=wildcardPatternToRegexp(functionPattern);
+    functionNames=cellfun(@char,FilesIncluded(:,6),'UniformOutput',false);
+    selectedMask=cellfun(@(functionName) ...
+        ~isempty(regexpi(functionName,patternExpression,'once')), ...
+        functionNames);
+    if ~any(selectedMask)
+        error('FSDA:CreateFSDAhelpFiles:NoFunctionPatternMatch', ...
+            'functionPattern "%s" did not match any included FSDA function.', ...
+            functionPattern)
+    end
+    FilesToTest=FilesIncluded(selectedMask,:);
+    SelectedFunctionNames=FilesToTest(:,6);
+    fprintf('Test mode: running examples for %d function(s) matching "%s".\n', ...
+        size(FilesToTest,1),functionPattern)
+    disp(SelectedFunctionNames)
+
+    % publishFS needs working directories for temporary scripts and figures.
+    % Keep these outside FSDAweb and remove them when this test run finishes.
+    testOutputDir=tempname;
+    [mkdirOK,mkdirMessage]=mkdir(testOutputDir);
+    if ~mkdirOK
+        error('FSDA:CreateFSDAhelpFiles:TestOutputFolder', ...
+            'Could not create temporary test folder %s: %s', ...
+            testOutputDir,mkdirMessage)
+    end
+    testOutputCleanup=onCleanup(@() removeTemporaryFolder(testOutputDir));
+
+    docsearchPath=which('docsearchFS.m');
+    if isempty(docsearchPath)
+        error('FSDA:CreateFSDAhelpFiles:DocsearchPath', ...
+            'Could not locate docsearchFS.m on the MATLAB path.')
+    end
+    cd(fileparts(docsearchPath))
+    displayFormat=format;
+    displayFormatCleanup=onCleanup(@() format(displayFormat));
+    format short
+    [FilesWithProblems,OUTtest]=publishFSallFiles(FilesToTest, ...
+        'evalCode',true,'write2file',false, ...
+        'outputDir',testOutputDir,'imagesDir',testOutputDir);
+    clear displayFormatCleanup
+
+    ExampleErrors=extractExampleErrors(FilesWithProblems);
+    if isempty(ExampleErrors)
+        fprintf('No example execution errors were reported for this subset.\n')
+    else
+        disp('Example execution errors in the selected subset:')
+        disp(ExampleErrors)
+    end
+
+    outHELP=struct;
+    outHELP.TestMode=true;
+    outHELP.FunctionPattern=functionPattern;
+    outHELP.SelectedFunctions=SelectedFunctionNames;
+    outHELP.FilesIncluded=FilesToTest;
+    outHELP.FilesExcluded=FilesExcluded;
+    outHELP.FilesWithProblems=FilesWithProblems;
+    outHELP.ExampleErrors=ExampleErrors;
+    outHELP.OUT=OUTtest;
+    outHELP.OUTweb=OUTtest;
+    outHELP.FSDAweb=fullfile(FSDAroot,'helpfiles','FSDAweb');
+
+    clear testOutputCleanup
+    clear directoryCleanup
+    if nargout==0
+        assignin('caller','outHELP',outHELP)
+    end
+    return
+end
 
 fsep=filesep;
 localRoot=fullfile(FSDAroot,'helpfiles','FSDA');
@@ -465,5 +567,68 @@ end
 clear directoryCleanup
 if nargout==0
     assignin('caller','outHELP',outHELP)
+end
+end
+
+function patternExpression=wildcardPatternToRegexp(pattern)
+% Convert a glob-style function pattern to a case-insensitive regexp.
+patternExpression='^';
+patternIndex=1;
+while patternIndex<=numel(pattern)
+    currentCharacter=pattern(patternIndex);
+    if currentCharacter=='*'
+        patternExpression=[patternExpression '.*']; %#ok<AGROW>
+    elseif currentCharacter=='['
+        closingOffset=find(pattern(patternIndex+1:end)==']',1);
+        if isempty(closingOffset) || closingOffset==1
+            error('FSDA:CreateFSDAhelpFiles:InvalidFunctionPattern', ...
+                'Unclosed or empty character range in functionPattern "%s".', ...
+                pattern)
+        end
+        closingIndex=patternIndex+closingOffset;
+        patternExpression=[patternExpression pattern(patternIndex:closingIndex)]; %#ok<AGROW>
+        patternIndex=closingIndex;
+    else
+        patternExpression=[patternExpression ...
+            regexptranslate('escape',currentCharacter)]; %#ok<AGROW>
+    end
+    patternIndex=patternIndex+1;
+end
+patternExpression=[patternExpression '$'];
+end
+
+function ExampleErrors=extractExampleErrors(FilesWithProblems)
+% Collect example execution errors reported by publishFSallFiles.
+ExampleErrors=cell(0,2);
+if isempty(FilesWithProblems)
+    return
+end
+exampleErrorRows=find(~cellfun('isempty',FilesWithProblems(:,5)));
+for i=1:numel(exampleErrorRows)
+    row=exampleErrorRows(i);
+    errorInfo=FilesWithProblems{row,5};
+    if isa(errorInfo,'MException')
+        errorMessage=errorInfo.message;
+    elseif ischar(errorInfo)
+        errorMessage=errorInfo;
+    elseif isstring(errorInfo)
+        errorMessage=char(errorInfo);
+    else
+        errorMessage='Example execution failed; see FilesWithProblems.';
+    end
+    ExampleErrors(end+1,:)={FilesWithProblems{row,1},errorMessage}; %#ok<AGROW>
+end
+end
+
+function removeTemporaryFolder(folderPath)
+% Remove the temporary output folder used by functionPattern test mode.
+if isfolder(folderPath)
+    try
+        rmdir(folderPath,'s')
+    catch ME
+        warning('FSDA:CreateFSDAhelpFiles:TestFolderCleanup', ...
+            'Could not remove temporary test folder %s: %s', ...
+            folderPath,ME.message)
+    end
 end
 end
