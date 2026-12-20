@@ -3804,6 +3804,12 @@ if evalCode==true
             fstringHTML=char(transformToString(tr, AbsoluteFilename, filexsl));
         end
 
+        % Once the examples have been rendered, flush pending graphics events
+        % and close only figures created during this publishFS call. The
+        % cleanup stays outside the example script, so it is not shown in the
+        % published code and figures that were open beforehand are preserved.
+        closeNewExampleFigures(figuresBeforeExamples);
+
         % Leave the MATLAB session out of legacy RNG mode after
         % all examples have been evaluated.
         rng('default');
@@ -4702,31 +4708,7 @@ end
 function cleanupPublishFS(scriptPath,tempDir,originalMATLABPath,originalFolder, ...
         figuresBefore,originalWorkspaceNames,originalWorkspaceValues)
 % Restore caller state and remove only resources created for this invocation.
-try
-    currentFigures=findall(0,'Type','figure');
-    for figureIndex=1:numel(currentFigures)
-        figureHandle=currentFigures(figureIndex);
-        existedBefore=false;
-        for oldFigureIndex=1:numel(figuresBefore)
-            try
-                if figuresBefore(oldFigureIndex)==figureHandle
-                    existedBefore=true;
-                    break
-                end
-            catch
-            end
-        end
-        if ~existedBefore && ishandle(figureHandle)
-            try
-                close(figureHandle);
-            catch
-            end
-        end
-    end
-catch ME
-    warning('FSDA:publishFS:FigureCleanup', ...
-        'Could not close all figures created by examples: %s',ME.message);
-end
+closeNewExampleFigures(figuresBefore);
 
 try
     currentWorkspaceNames=evalin('base','who');
@@ -4783,6 +4765,48 @@ if exist(tempDir,'dir')==7
         warning('FSDA:publishFS:TempFolderCleanup', ...
             'Could not remove temporary folder %s: %s',tempDir,ME.message);
     end
+end
+end
+
+function closeNewExampleFigures(figuresBefore)
+% Update graphics and force-close only figures created by the examples.
+% Deleting figure handles bypasses CloseRequestFcn callbacks, as "close all
+% force" does, without closing figures that existed before publication.
+try
+    drawnow;
+catch ME
+    warning('FSDA:publishFS:FigureUpdate', ...
+        'Could not process pending graphics events after example execution: %s', ...
+        ME.message);
+end
+
+try
+    currentFigures=findall(0,'Type','figure');
+    for figureIndex=1:numel(currentFigures)
+        figureHandle=currentFigures(figureIndex);
+        existedBefore=false;
+        for oldFigureIndex=1:numel(figuresBefore)
+            try
+                if figuresBefore(oldFigureIndex)==figureHandle
+                    existedBefore=true;
+                    break
+                end
+            catch
+            end
+        end
+        if ~existedBefore && ishandle(figureHandle)
+            try
+                delete(figureHandle);
+            catch ME
+                warning('FSDA:publishFS:FigureCleanup', ...
+                    'Could not force-close a figure created by an example: %s', ...
+                    ME.message);
+            end
+        end
+    end
+catch ME
+    warning('FSDA:publishFS:FigureCleanup', ...
+        'Could not close all figures created by examples: %s',ME.message);
 end
 end
 
