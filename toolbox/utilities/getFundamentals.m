@@ -152,6 +152,7 @@ function T = getFundamentals(ticker, varargin)
 
 %{
     %% Example of combined use of getTickers with getFundamentals.
+    % Required Toolboxes: Financial Toolbox 
     T = getTickers('market','DAX','nStocks',8,'RankByCap',true);
 
     % Retrieve selected fields only
@@ -165,7 +166,7 @@ function T = getFundamentals(ticker, varargin)
 
 %% Beginning of code
 
-% vitual environment for MATLAB Online version of Python
+% Virtual environment for MATLAB Online version of Python
 venvDir = "/home/matlab/venvs/yfenv";
 venvPy  = venvDir + "/bin/python";
 
