@@ -102,10 +102,18 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort)
 % is quickselectFSnwmex and has the same interface:
 % [kD, kW, kstar] = quickselectFSnwmex(D,W,p). D and W are passed by value
 % (not changed); the optional fourth argument inplace=1 makes the function
-% work directly on D and W. For speed, the mex function does not check its
-% inputs.
+% work directly on D and W. For speed, the mex function only checks what
+% avoids crashes: D and W must be double arrays of the same length, and
+% 0 < p <= 1.
 %
-% See also: quickselectFSw
+% The weighted order statistic of the transformed data is computed as in
+% quickselectFSw (see its help): the Bleich and Overton (1983) conditions
+% are checked after each call of the core part of quickselectFS, and the
+% part of the array that cannot contain the solution is discarded before
+% applying quickselectFS again on the remaining window, with a new k
+% guessed from the weights.
+%
+% See also: quickselectFSw, quickselectFS
 %
 % References:
 %
@@ -116,6 +124,13 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort)
 %   Arce, G.R. (2002), Recursive Weighted Median Filters Admitting Negative
 %   Weights and Their Optimization, IEEE Transactions on Signal Processing,
 %   Vol. 48, No. 3, pp. 768-779.
+%
+%   Bleich, C. and Overton, M.L. (1983), A linear-time algorithm for the
+%   weighted median problem. Technical Report 75, New York University,
+%   Courant Institute of Mathematical Sciences.
+%
+%   Gurwitz, C. (1990), Weighted median algorithms for L1 approximation,
+%   "BIT Numerical Mathematics", Vol. 30, pp. 301-310.
 %
 %   Azzini, I., Perrotta, D. and Torti, F. (2023), ﻿A practically efficient
 %   fixed-pivot selection algorithm and its extensible MATLAB suite,
@@ -250,7 +265,7 @@ if nargin<5, nsort = 0; end
 
 % Small samples: sort the W-signed data, as in Arce (1998).
 if n <= nsort
-    sW = sign(W(:));
+    sW = sign(W(:)); sW(sW==0) = 1;
     [D, idx] = sort(sW .* D(:));
     W     = abs(W(idx));
     W     = W(:);
@@ -271,15 +286,20 @@ end
 
 % Mex: D and W are passed by value, their reordered copies are returned.
 if mexOK && n >= nmex && isa(D,'double') && isa(W,'double')
-    [kD, kW, kstar, D, W] = aux.quickselectFSnwmex(D,W,p);
-    varargout{1} = [D(:) , W(:)];
+    if nargout < 4
+        [kD, kW, kstar] = aux.quickselectFSnwmex(D,W,p);
+    else
+        [kD, kW, kstar, D, W] = aux.quickselectFSnwmex(D,W,p);
+        varargout{1} = [D(:) , W(:)];
+    end
     return
 end
 
 %% Pre-processing to apply Arce (1998)
 
-% Arce(1998) step 1a : take the sign of weights
-sW = sign(W); 
+% Arce(1998) step 1a : take the sign of weights (zero weights count as
+% positive, so that the corresponding data are not set to zero)
+sW = sign(W); sW(sW==0) = 1;
 % Arce(1998) step 1b : take the absolute value of the weights
 W  = abs(W);
 % Arce(1998) step 1c: take the "W-signed" observations 
@@ -308,6 +328,10 @@ k = ceil(n*p);
 % but different than 1
 sumW = sum(W); tol = eps(sumW) * 100; % the same tolerance is used in the mex
 p = p*sumW;
+
+% 3c. The window D(lo:hi,:) always contains the solution. L is the weight
+%     of the elements discarded on its left, Wa the weight in the window.
+lo = 1; hi = n; L = 0; Wa = sumW;
 
 % 4. The external loop checks the condition on weights (point 6),  
 %    which generalises the ideas in Bleich and Overton (1983)
@@ -365,11 +389,14 @@ while BleichOverton
     %% Checks on weights extends Bleich-Overton %%
     
     % 5. The algebra of Bleich-Overton is re-written to check the
-    %    conditions on wheigts efficiently. When the conditions are
-    %    met, D is partially ordered and the optimal solution is reached.
+    %    conditions on weights efficiently. Le is the weight on the left of
+    %    k: the weight L of the elements discarded on the left of the
+    %    window (all smaller than D(k)) plus the weight of D(lo:k-1).
+    %    When the conditions are met, D is partially ordered and the
+    %    optimal solution is reached.
     
-    Le=sum(D(1:k-1,2));
-    if Le-p<=tol && p-Le-D(k,2)<=tol 
+    Le = L + sum(D(lo:k-1,2));
+    if Le-p<=tol && p-Le-D(k,2)<=tol
         % 6. The condition is met: stop computation.
         kD=D(k,1);
         kW=D(k,2);
@@ -377,24 +404,41 @@ while BleichOverton
         BleichOverton=false;
         
     else
-        % 7. The conditions not met: go back to quickselectFS with new
-        %    sentinels - (k,n) or (1,k) - and new order statistics - 
-        %    k+1 or k-1 (see point 8 and 9.).
+        % 7. The conditions are not met. As in Bleich and Overton (1983),
+        %    the part of the window that cannot contain the solution is
+        %    discarded (points 8 and 9), and quickselectFS is applied again
+        %    on the remaining window with a new k (point 10).
         
         if  D(k,2)<2*(p-Le)
-            % 8. Need to add weight to reach the condition in point 5. 
-            %    Add an element (weight and data) to the left part.
-            k     = k+1;
-            left  = k;
-            right = n;
+            % 8. Need to add weight to reach the condition in point 5:
+            %    the solution is on the right of k. D(lo:k,:) is discarded
+            %    and its weight is added to L.
+            Wa = Wa - (Le-L) - D(k,2);
+            L  = Le + D(k,2);
+            lo = k+1;
         else
-            % 9. Here, we have that D(k,2)> 2*(p-Le). Need to remove an 
-            % element (weight and data) from the right part 
-            % in point 5.
-            k     = k-1;
-            left  = 1;
-            right = k;
+            % 9. Here, we have that D(k,2)> 2*(p-Le). Need to remove
+            %    weight: the solution is on the left of k. D(k:hi,:) is
+            %    discarded.
+            Wa = Le - L;
+            hi = k-1;
         end
+        
+        if lo > hi
+            % Safeguard against rounding errors in the sums of the
+            % weights: no element is left in the window, k is the solution.
+            kD=D(k,1);
+            kW=D(k,2);
+            kstar=k;
+            break
+        end
+        
+        % 10. The new k is guessed from the weight still needed, p-L, and
+        %     the mean weight in the window, Wa/(hi-lo+1). The sentinels of
+        %     quickselectFS are set to the window.
+        k     = min(max(lo + floor((p-L)/Wa*(hi-lo+1)), lo), hi);
+        left  = lo;
+        right = hi;
     end
     position=-1;
 end

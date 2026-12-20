@@ -24,8 +24,20 @@
  *             around kstar.
  *             As in quickselectFSnw, Dr and Wr have the original signs.
  *
+ * Algorithm: the core part of quickselectFS places the element of position
+ * k (first k = ceil(n*p)) and the Bleich and Overton (1983) conditions on
+ * the weights are checked. If they are not met, the part of the array that
+ * cannot contain the solution is discarded: the remaining window [lo,hi]
+ * always contains it, and the weight L on its left is kept, so that the
+ * weight on the left of k is L + sum(W(lo:k-1)). quickselectFS is applied
+ * again on the window, with k guessed from the weight still needed and the
+ * mean weight in the window. With respect to the previous version (k+1 or
+ * k-1 on the whole array, and a new sum of all the weights on the left of
+ * k), the cost becomes linear in practice for any p.
+ *
  * Remark: n is taken from numel(D) and is no longer an input argument.
- * For speed, the inputs are not checked.
+ * The only checks are those that avoid crashes: D and W must be double
+ * arrays of the same length, and 0 < p <= 1.
  *
  * Compile: mex quickselectFSnwmex.c
  */
@@ -50,11 +62,20 @@ void
     mxArray *Dcopy = NULL, *Wcopy = NULL;
     
     // Get n, p and the optional in-place flag.
-    // REMARK: no checks are made on the inputs, for speed and clarity. D and
-    // W must be double vectors with the same number of elements, and 0<p<=1.
     n = (int)mxGetNumberOfElements(prhs[0]);
     p = (double)mxGetScalar(prhs[2]);
     inplace = (nrhs > 3) && (mxGetScalar(prhs[3]) != 0);
+    
+    // Minimal checks, only to avoid crashes: non-double arrays, different
+    // lengths or p out of (0,1] would make the function read and write
+    // outside D and W.
+    if (!mxIsDouble(prhs[0]) || mxIsComplex(prhs[0]) || mxIsSparse(prhs[0]) ||
+        !mxIsDouble(prhs[1]) || mxIsComplex(prhs[1]) || mxIsSparse(prhs[1]))
+        mexErrMsgIdAndTxt("FSDA:quickselectFSnwmex:WrongInput",
+                "D and W must be real, full, double arrays.");
+    if ((int)mxGetNumberOfElements(prhs[1]) != n || !(p > 0.0 && p <= 1.0))
+        mexErrMsgIdAndTxt("FSDA:quickselectFSnwmex:WrongInput",
+                "D and W must have the same length, and 0 < p <= 1.");
     
     // Pass by value (default): work on internal copies of D and W.
     if (inplace)
@@ -77,13 +98,13 @@ void
     
     // Pre-processing to apply Arce (1998)
     
-    // Arce(1998) step 1a: take the sign of weights
+    // Arce(1998) step 1a: take the sign of weights (zero weights
+    // count as positive, so that the corresponding data are not set to zero)
     double* sW = (double*)mxMalloc(n * sizeof(double));
     for(int i = 0; i < n; i++)
     {
-        if (W[i] > 0.0) sW[i] = 1.0;
-        else if (W[i] < 0.0) sW[i] = -1.0;
-        else sW[i] = 0.0;
+        if (W[i] < 0.0) sW[i] = -1.0;
+        else sW[i] = 1.0;
     }
     
     // Boolean array representing the position of the positive weights
@@ -124,6 +145,11 @@ void
     
     // Scale p by sum of weights
     p = p * sumW;
+    
+    // The window [lo,hi] always contains the solution. L is the weight of
+    // the elements discarded on its left, Wa the weight in the window.
+    int    lo = 0, hi = n-1;
+    double L  = 0.0, Wa = sumW;
     
     // Numerical tolerance for Bleich-Overton condition
     double tol = fabs(sumW) * 2.2204460492503131e-16 * 100.0;  // 100 * eps(sumW)
@@ -201,8 +227,11 @@ void
         }
         
         // Checks on weights extends Bleich-Overton %%
-        Le = 0.0;          // Le = sum(W(1:k-1));
-        for(int j = 0; j < k; j++)
+        // Le is the weight on the left of k: the weight L of the elements
+        // discarded on the left of the window (all smaller than D[k]) plus
+        // the weight of D[lo..k-1].
+        Le = L;            // Le = L + sum(W(lo:k-1));
+        for(int j = lo; j < k; j++)
         {
             Le += W[j];
         }
@@ -217,26 +246,50 @@ void
             BleichOverton = 0;
         }
         else
-        //    The conditions not met: go back to quickselectFS with new
-        //    sentinels - (k,n) or (1,k) - and new order statistics - 
-        //    k+1 or k-1 (see point 8 and 9.).
+        //    The conditions are not met. As in Bleich and Overton (1983),
+        //    the part of the window that cannot contain the solution is
+        //    discarded, and quickselectFS is applied again on the
+        //    remaining window with a new k.
         {
             if  (W[k] < 2*(p-Le))
             {
-                // Need to add weight to reach the condition in point 5. 
-                // Add an element (weight and data) to the left part.
-                k     = k+1;
-                left  = k;
-                right = n-1;
+                // Need to add weight to reach the condition in point 5:
+                // the solution is on the right of k. D[lo..k] is discarded
+                // and its weight is added to L.
+                Wa -= (Le-L) + W[k];
+                L   = Le + W[k];
+                lo  = k+1;
             }
             else
             {
-                // Here, we have that D(k,2)> 2*(p-Le). Need to remove an 
-                // element (weight and data) from the right part.
-                k     = k-1;
-                left  = 0;
-                right = k;
+                // Here, we have that W[k] > 2*(p-Le). Need to remove
+                // weight: the solution is on the left of k. D[k..hi] is
+                // discarded.
+                Wa = Le - L;
+                hi = k-1;
             }
+            
+            if (lo > hi)
+            {
+                // Safeguard against rounding errors in the sums of the
+                // weights: no element is left in the window, k is the
+                // solution.
+                kD    = D[k];
+                kW    = W[k];
+                kstar = k+1;
+                break;
+            }
+            
+            // The new k is guessed from the weight still needed, p-L, and
+            // the mean weight in the window, Wa/(hi-lo+1). The sentinels
+            // of quickselectFS are set to the window.
+            double m = (double)(hi - lo + 1);
+            double g = (Wa > 0.0) ? (p - L) / Wa * m : m;
+            if (!(g < m))     k = hi;
+            else if (g < 1.0) k = lo;
+            else              k = lo + (int)g;
+            left  = lo;
+            right = hi;
         }
         
     }
