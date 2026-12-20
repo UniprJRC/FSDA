@@ -31,6 +31,12 @@
                 {"name":"cc", "type":["double", "vector"], "purpose":" scalar or vector containing the values of c which have been considered"}
             ]
         },
+        "resindexplot":{
+            "inputs":[
+              ],
+
+        "description":
+         },
 
         "relSolGPCM": {
 
