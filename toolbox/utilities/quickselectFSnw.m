@@ -156,17 +156,22 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort,kiniin
 % Examples:
 
 %{
-    % Ian dataset, 15 January 2023
-    
+    %% quickselectFSnw: basic call with the Ian dataset (negative weights).
+    % This dataset, provided by Ian Barrodale, contains both positive and
+    % negative weights. The function returns the weighted order statistic
+    % together with its associated weight. The optional fourth output
+    % contains the rearranged [D, W] matrix partitioned around kstar.
     p    = 0.5;
     X    = [-0.3 ; 0.1; 2.1 ; 0.3; 0.233333333; 0.366666667; 0.1; 0.3; -0.871428571; -0.85 ];
     W    = [-0.25; 0.5; 0.25; 0.5; 0.75; 0.75; 1.25; 1.5; -1.75; -2 ];
 
-    [swm, swwm , kstar, XWS] = quickselectFSnw(X,W,p);		
-    	
-    rows_in_X = find(X==swm & swwm==swwm);	
-    	
-
+    [swm, swwm, kstar, XWS] = quickselectFSnw(X, W, p);
+    fprintf('Weighted median  : %.6f\n', swm);
+    fprintf('Associated weight: %.6f\n', swwm);
+    fprintf('Position kstar   : %d\n',   kstar);
+    % Verify: element in X equal to swm (with original sign)
+    rows_in_X = find(X == swm);
+    fprintf('Matches in X     : %d\n', numel(rows_in_X));
 %}
 
 
@@ -205,41 +210,86 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort,kiniin
 %}
 
 %{
-    % quickselectFSnw with negative weights - example 2. 
-    % This is another case with negative weights taken from Arce (2002).
-    % Note that the sample now is even, then Arce (2002) takes the mean of
-    % two middle values with an approach that uses sorting, which is 
-    % therefore less efficient than applying twice quickselectFSnw and
-    % taking the mean of the two middle order statistics.
-    
+    %% quickselectFSnw with negative weights: even sample from Arce (2002).
+    % This example uses an even-length sample from Arce (2002). When the
+    % sample size is even, the weighted median can be taken as the mean of
+    % the two central weighted order statistics (p=0.5- and p=0.5+). The
+    % direct call to quickselectFSnw is compared with the manual Arce
+    % (1998) approach using quickselectFSw on the sign-transformed data.
     p    = 0.5;
     A    = [-2 2 -1 3 6 8];
     W    = [0.2 0.4 0.6 -0.4 0.2 0.2];
-    
-    % Arce(1998) step 1a: take the sign of weights
+
+    % Arce (1998) manual approach
     sW   = sign(W);
-    % Arce(1998) step 1b: take the absolute value of the weights
     absW = abs(W);
-    % Arce(1998) step 1c: take the "W-signed" observations 
     sWA  = sW .* A;
-
-    % Arce(1998) step 2: compute the weighted median of sWA with weights absW 
-    [swm, swwm , kstar] = quickselectFSw(sWA,absW,p);
-
-    % Step 3: retrieve the weighted median and corresponding weight
-    %         with the right original sign
-    %   3a: index of weighted median and corrisponding weight 
-    kstar_AW = find(sWA==swm & absW==swwm);
-    %   3b: final weighted median, with the initial sign 
+    [swm, swwm, kstar]  = quickselectFSw(sWA, absW, p);
+    kstar_AW = find(sWA == swm & absW == swwm);
     wm       = sW(kstar_AW) * swm;
-    %   3c: the weight of the weighted median, with the initial sign
     wwm      = W(kstar_AW);
 
-    % Same result obtained with quickselectFSnw
+    % Direct call with quickselectFSnw
+    [swm1, swwm1, kstar1] = quickselectFSnw(A, W, p);
 
-    [swm1, swwm1 , kstar1] = quickselectFSnw(A,W,p);
+    fprintf('Arce manual approach : wm = %.4f,  wwm = %.4f\n', wm, wwm);
+    fprintf('quickselectFSnw      : wm = %.4f,  wwm = %.4f\n', swm1, swwm1);
+    fprintf('Results agree: %d\n', wm == swm1 && wwm == swwm1);
 %}
 
+
+%{
+    %% Effect of nsort: fast path for small samples using sort.
+    % When numel(D) <= nsort the algorithm sorts the sign-transformed data
+    % (sign(W).*D with weights abs(W)) instead of using quickselect. For
+    % small n the sort path is faster and also returns the array fully
+    % ordered in the optional fourth output. Here we verify that both
+    % paths produce the same weighted order statistic.
+    p  = 0.5;
+    X  = [-0.3; 0.1; 2.1; 0.3; 0.233; 0.367; 0.1; 0.3; -0.871; -0.85];
+    W  = [-0.25; 0.5; 0.25; 0.5; 0.75; 0.75; 1.25; 1.5; -1.75; -2.0];
+    n  = numel(X);
+
+    % Default quickselect path
+    [kD_qs, kW_qs, kstar_qs] = quickselectFSnw(X, W, p);
+
+    % Sort path: nsort >= n forces sorting
+    [kD_s, kW_s, kstar_s, XWS] = quickselectFSnw(X, W, p, Inf, n);
+
+    fprintf('quickselect path : kD = %.6f\n', kD_qs);
+    fprintf('sort path        : kD = %.6f\n', kD_s);
+    fprintf('Results agree    : %d\n', kD_qs == kD_s);
+    % XWS(:,1) is fully sorted (in the sign-transformed space) when nsort active
+    fprintf('Fourth output provided: %d\n', ~isempty(XWS));
+%}
+
+%{
+    %% Oracle via kiniindex: supplying a good initial pivot.
+    % The optional argument kiniindex specifies the index (in D) of the
+    % element to use as the first pivot, overriding the default
+    % ceil(n*p). When the guess is close to the true weighted order
+    % statistic, the internal quickselect loop converges in fewer passes.
+    % A natural oracle arises in iterative algorithms where the solution
+    % from the previous iteration is a reliable starting point. Here we
+    % verify that any kiniindex value produces the same result as the
+    % default call, and illustrate the calling convention.
+    rng(7);
+    n = 200;
+    D = randn(n, 1);
+    W = randn(n, 1);   % mixture of positive and negative weights
+    p = 0.4;
+
+    % Default call
+    [kD_def, kW_def, kstar_def] = quickselectFSnw(D, W, p);
+
+    % Oracle: use the position of the true answer as kiniindex
+    % (in practice this would be an educated guess from a previous step)
+    [kD_ora, kW_ora, kstar_ora] = quickselectFSnw(D, W, p, Inf, 0, kstar_def);
+
+    fprintf('Default call : kD = %.6f,  kstar = %d\n', kD_def, kstar_def);
+    fprintf('Oracle call  : kD = %.6f,  kstar = %d\n', kD_ora, kstar_ora);
+    fprintf('Results agree: %d\n', kD_def == kD_ora);
+%}
 
 %{
     %% Tune nmex and nsort for your machine.

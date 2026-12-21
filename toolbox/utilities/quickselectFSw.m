@@ -390,6 +390,67 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
     % nmex = 500, and call quickselectFSw(D,W,0.5,nmex).
 %}
 
+%{
+    %% Effect of nsort: fast path for small samples using sort.
+    % When numel(D) <= nsort the algorithm sorts the data rather than
+    % using quickselect. For small n the sort path is faster and also
+    % returns the data fully ordered in the optional fourth output.
+    % Here we verify that the sort path gives the same weighted order
+    % statistic as the default quickselect path, and show that the fourth
+    % output is fully sorted when nsort is active.
+    rng('default');
+    n = 15;
+    D = randn(n,1);
+    W = abs(randn(n,1));
+    W = W / sum(W);
+    p = 0.3;
+
+    % Default path (quickselect, no sorting)
+    [kD_qs, kW_qs, kstar_qs] = quickselectFSw(D, W, p);
+
+    % Sort path: nsort >= n forces sorting
+    [kD_s, kW_s, kstar_s, Ds] = quickselectFSw(D, W, p, Inf, n);
+
+    fprintf('Weighted %.0f-th percentile:\n', p*100);
+    fprintf('  quickselect path : kD = %.6f\n', kD_qs);
+    fprintf('  sort path        : kD = %.6f\n', kD_s);
+    fprintf('Results agree: %d\n', abs(kD_qs - kD_s) < 1e-12);
+
+    % Ds(:,1) is fully sorted when the sort path is active
+    fprintf('Output Ds is fully sorted: %d\n', issorted(Ds(:,1)));
+%}
+
+%{
+    %% Oracle via kiniindex: supplying a good initial pivot.
+    % The optional argument kiniindex tells quickselectFSw to use the
+    % element at position kiniindex as the first pivot, instead of the
+    % default position ceil(n*p). When the guess is close to the true
+    % weighted order statistic, fewer iterations of the internal loop are
+    % needed. A natural oracle arises in iterative algorithms (e.g. the
+    % simplex) where the solution from the previous step is a reliable
+    % starting point for the current one. Here we show that providing a
+    % perfect oracle (the position of the true answer) produces the same
+    % result as the default call.
+    rng(0);
+    n = 500;
+    D = randn(n, 1);
+    W = abs(randn(n, 1));
+    W = W / sum(W);
+    p = 0.4;
+
+    % Default call: pivot starts at ceil(n*p)
+    [kD_def, kW_def, kstar_def] = quickselectFSw(D, W, p);
+
+    % Oracle call: supply the position of the true answer as kiniindex.
+    % In practice the oracle is an educated guess; here we use the exact
+    % position (found in the first call) to illustrate the interface.
+    [kD_ora, kW_ora, kstar_ora] = quickselectFSw(D, W, p, Inf, 0, kstar_def);
+
+    fprintf('Default call : kD = %.6f,  kstar = %d\n', kD_def, kstar_def);
+    fprintf('Oracle call  : kD = %.6f,  kstar = %d\n', kD_ora, kstar_ora);
+    fprintf('Results agree: %d\n', kD_def == kD_ora);
+%}
+
 %% Beginning of code
 
 % 0. Input data size, sentinels and position as in quickselectFS
