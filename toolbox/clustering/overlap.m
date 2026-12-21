@@ -95,8 +95,7 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax] = overlap(k, v, Pi, Mu,
 % Examples:
 
 %{
-%%    Finding exact overlap for the Iris data.
-
+    %%    Finding exact overlap for the Iris data.
     load fisheriris;
     Y         = meas;
     [Mu , SS] = grpstats(Y,species,{'mean',@cov});
