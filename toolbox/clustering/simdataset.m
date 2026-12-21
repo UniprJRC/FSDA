@@ -1,5 +1,5 @@
-function [X,id]=simdataset(n, Pi, Mu, S, varargin)
-%simdataset simulates and-or contaminates a dataset given the parameters of a finite mixture model with Gaussian components
+function [X,id,idLabels]=simdataset(n, Pi, Mu, S, varargin)
+%simdataset simulates and-or contaminates a dataset from a finite mixture model with Gaussian or Student t components
 %
 %<a href="matlab: docsearchFS('simdataset')">Link to the help function</a>
 %
@@ -7,16 +7,18 @@ function [X,id]=simdataset(n, Pi, Mu, S, varargin)
 %   containing $n$ observations $p$ dimensions from $k$ groups. More
 %   precisely, this function produces a dataset of n observations from a
 %   mixture model with parameters 'Pi' (mixing proportions), 'Mu' (mean
-%   vectors), and 'S' (covariance matrices). Mixture component sample sizes
+%   vectors), and 'S' (covariance or scatter matrices). Finite degrees of
+%   freedom, supplied through the optional input 'nu', specify Student t
+%   components. Mixture component sample sizes
 %   are produced as a realization from a multinomial distribution with
 %   probabilities given by the mixing proportions. For example, if n=200,
 %   k=4 and Pi=[0.25, 0.25, 0.25, 0.25] function Nk1=mnrnd( n-k, Pi) is
 %   used to generate k integers (whose sum is n-k) from the multinomial
 %   distribution with parameters n-k and Pi. The size of the groups is
 %   given by Nk1+1. The first Nk1(1)+1  observations are generated using
-%   centroid Mu(1,:) and covariance S(:,:,1), ..., the last Nk1(k)+1
-%   observations are generated using centroid Mu(k,:) and covariance
-%   S(:,:,k).
+%   centroid Mu(1,:) and covariance or scatter matrix S(:,:,1), ..., the
+%   last Nk1(k)+1 observations are generated using centroid Mu(k,:) and
+%   covariance or scatter matrix S(:,:,k).
 %
 %   DETAILS.
 %
@@ -45,12 +47,28 @@ function [X,id]=simdataset(n, Pi, Mu, S, varargin)
 %               mixing proportions. The sum of the elements of Pi is 1.
 %          Mu : centroids. Matrix. Matrix of size k-by-v containing (in the
 %               rows) the centroids of the k groups.
-%          S  : Covariance matrices. 3D array. 3D array of size v-by-v-by-k
-%               containing covariance matrices of the
-%               k groups. 
+%          S  : Covariance or scatter matrices. 3D array. 3D array of size
+%               v-by-v-by-k containing covariance matrices for Gaussian
+%               components and scatter matrices for Student t components.
 %
 %  Optional input arguments:
 %
+%         nu : Degrees of freedom. Scalar or vector. A positive scalar,
+%              shared by all components, or vector of length k specifying
+%              the degrees of freedom for each component. The default value
+%              is Inf, which generates
+%              Gaussian components using the existing simulation path.
+%              A finite value generates a multivariate Student t component
+%              with location Mu(j,:) and scatter matrix S(:,:,j). Samples
+%              are generated as Mu(j,:) + sqrt(nu(j)/Q) Z, where
+%              Z~N(0,S(:,:,j)) and Q~Chi2(nu(j)) are independent. For
+%              nu(j)>2, the covariance matrix is
+%              nu(j)/(nu(j)-2)*S(:,:,j); S is not the covariance matrix.
+%              This option is used when n is a scalar sample size. When n
+%              is an existing data matrix, finite values of nu are not
+%              allowed because no mixture observations are generated.
+%              Example - 'nu',[5 9 Inf];
+%              Data Types - double
 %   noiseunits : number of type of outlying observations. Scalar or
 %                structure. Missing value, scalar or structure.
 %                This input parameter specifies the number
@@ -198,6 +216,15 @@ function [X,id]=simdataset(n, Pi, Mu, S, varargin)
 %                length n + noiseunits. Negative
 %                numbers represents the groups associated to the
 %                contaminated units.
+%     idLabels : String column vector with one descriptive label for each
+%                row of X. For simulated mixture observations, labels
+%                identify both the component number and its distribution,
+%                for example "Component 1: t_5" or "Component 2: normal".
+%                Outlier groups are labelled "Outlier group 1", etc. For
+%                an existing data matrix, labels identify the component
+%                number only. This output can be supplied directly to the
+%                'group' option of spmplot. The numeric id output is
+%                unchanged.
 %
 %           REMARK: If noiseunits outliers could not be generated a warning
 %                   is produced. In this case matrix X and vector id will
@@ -252,6 +279,20 @@ function [X,id]=simdataset(n, Pi, Mu, S, varargin)
     [X,id]=simdataset(n, out.Pi, out.Mu, out.S,'noiseunits',100);
     spmplot(X,id);
 
+%}
+
+
+%{
+    % Generate observations from a mixture of Student t and Gaussian
+    % components. The matrices in S are scatter matrices for finite nu.
+    rng(24,'twister')
+    Pi=[0.5 0.5];
+    Mu=[-2 0; 2 0];
+    S=repmat(eye(2),1,1,2);
+    nu=[5 Inf];
+    [X,id,idLabels]=simdataset(200,Pi,Mu,S,'nu',nu);
+    spmplot(X,'group',idLabels,'dispopt','box');
+    sgtitle('Two components: t_5 and normal');
 %}
 
 
@@ -517,10 +558,11 @@ noisevarsdef    = '';
 noiseunitsdef   = '';
 lambdadef       = '';
 Rseeddef        = 0;
+nudef           = Inf;
 
 
 options=struct('noisevars',noisevarsdef,'noiseunits',noiseunitsdef,...
-    'lambda',lambdadef,'R_seed', Rseeddef);
+    'lambda',lambdadef,'R_seed', Rseeddef,'nu',nudef);
 
 [varargin{:}] = convertStringsToChars(varargin{:});
 UserOptions=varargin(1:2:length(varargin));
@@ -553,9 +595,27 @@ R_seed     = options.R_seed;
 noisevars  = options.noisevars;
 noiseunits = options.noiseunits;
 lambda     = options.lambda;
+nuComponents = options.nu;
+isSampleSize = isscalar(n);
+
+% Validate the degrees of freedom and expand a scalar value to all groups.
+[k,v]=size(Mu);
+if ~isnumeric(nuComponents) || ~isreal(nuComponents) || isempty(nuComponents) || ...
+        ~isvector(nuComponents) || any(isnan(nuComponents(:))) || ...
+        any(nuComponents(:)<=0) || any(nuComponents(:)==-Inf)
+    error('FSDA:simdataset:Wrongnu', ...
+        'The degrees of freedom nu must be a positive scalar or vector of positive values and Inf.')
+end
+if isscalar(nuComponents)
+    nuComponents=nuComponents*ones(1,k);
+elseif numel(nuComponents)==k
+    nuComponents=nuComponents(:)';
+else
+    error('FSDA:simdataset:WrongLengthnu', ...
+        'The degrees of freedom nu must be scalar or have one value for each component.')
+end
 
 if isscalar(n)
-    [k,v]=size(Mu);
     
     if sum(Pi <= 0)~=0 || sum(Pi > 1) ~= 0
         error('FSDA:simdataset:WrongPi','Wrong vector of mixing proportions Pi: the values must be in the interval (0 1)')
@@ -621,18 +681,37 @@ if isscalar(n)
             end
             mvrnorms = 'Xab <- mvrnorm(n = Nkj, mu = Muj, Sigma = Sj)';
             evalR(mvrnorms);
+            if isfinite(nuComponents(j))
+                nuj=nuComponents(j);
+                putRdata('nuj',nuj);
+                evalR(['Xab <- matrix(Xab, nrow=Nkj, ncol=length(Muj)); ', ...
+                    'Xab <- sweep(Xab, 2, Muj, "-"); ', ...
+                    'Xab <- sweep(Xab, 1, sqrt(nuj/rchisq(Nkj, df=nuj)), "*"); ', ...
+                    'Xab <- sweep(Xab, 2, Muj, "+")']);
+            end
             Xab = getRdata('Xab');
             if isempty(Xab)
                 error('FSDA:simdataset:MissingRlibrary','Could not load library(MASS) in R, please install it')
             end
             X(a:b,:) = Xab;
         else
-            X(a:b,:) = mvnrnd(Mu(j,:),S(:,:,j),Nk(j));
+            if isinf(nuComponents(j))
+                X(a:b,:) = mvnrnd(Mu(j,:),S(:,:,j),Nk(j));
+            else
+                Xab=mvnrnd(Mu(j,:),S(:,:,j),Nk(j));
+                scale=sqrt(nuComponents(j)./chi2rnd(nuComponents(j),Nk(j),1));
+                X(a:b,:)=bsxfun(@plus,bsxfun(@times, ...
+                    bsxfun(@minus,Xab,Mu(j,:)),scale),Mu(j,:));
+            end
         end
     end
 else
     % If the first argument is a matrix and not a scalar it is interpreted
     % as a matrix of existing data.
+    if any(isfinite(nuComponents))
+        error('FSDA:simdataset:nuForExistingData', ...
+            'Finite values of nu can be used only when n is a scalar sample size.')
+    end
     X=n;
     [n,v]=size(X);
     [k,vcheck]=size(Mu);
@@ -902,6 +981,33 @@ if ~isempty(lambda)
     X=real(X);
     
 end
+
+% Create descriptive grouping labels for plotting. Keep the numeric id
+% output unchanged for existing callers and use this additional output
+% when readable component names are needed, for example in spmplot.
+if nargout > 2
+    idLabels = strings(size(id));
+    for j=1:k
+        if isSampleSize
+            if isinf(nuComponents(j))
+                componentLabel = "Component " + string(j) + ": normal";
+            else
+                componentLabel = "Component " + string(j) + ": t_" + ...
+                    string(nuComponents(j));
+            end
+        else
+            componentLabel = "Component " + string(j);
+        end
+        idLabels(id==j) = componentLabel;
+    end
+    negativeGroups = unique(id(id<0));
+    for j=1:numel(negativeGroups)
+        groupId = negativeGroups(j);
+        idLabels(id==groupId) = "Outlier group " + string(abs(groupId));
+    end
+    idLabels(id==0) = "Unassigned group";
+end
+
 %% Nested functions
 % Xout with nout rows which contains the outliers
 % fail = scalar. If fail =1 than it was not possible to generate the
