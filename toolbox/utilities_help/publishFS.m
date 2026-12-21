@@ -1759,8 +1759,10 @@ for j=1:length(sintax)
             %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\x0A*','\x0A');
             %  StringWithoutLTandGT=regexprep(StringWithoutLTandGT,'\r\n','\n');
 
-            % Remove white spaces at the beginning of each line
-            StringWithoutLTandGT=strtrim(regexprep(StringWithoutLTandGT,'\x0A\s*','\x0A'));
+            % Remove horizontal white space at the beginning of each code line.
+            StringWithoutLTandGT=regexprep( ...
+                StringWithoutLTandGT,'([\r\n])[ \t]*','$1');
+            StringWithoutLTandGT=strtrim(StringWithoutLTandGT);
             listEx{j,3}=escapeHTMLText(StringWithoutLTandGT);
 
         catch ME
@@ -1960,8 +1962,10 @@ if length(startIndexEx)>length(sintax)
         StringWithLTandGT=stri(findescriptionEx+1:end);
         StringWithoutLTandGT=strrep(StringWithLTandGT,'<','&lt;');
         StringWithoutLTandGT=strrep(StringWithoutLTandGT,'>','&gt;');
-        % Remove white spaces at the beginning of each line
-        StringWithoutLTandGT=strtrim(regexprep(StringWithoutLTandGT,'\x0A\s*','\x0A'));
+        % Remove horizontal white space at the beginning of each code line.
+        StringWithoutLTandGT=regexprep( ...
+            StringWithoutLTandGT,'([\r\n])[ \t]*','$1');
+        StringWithoutLTandGT=strtrim(StringWithoutLTandGT);
 
         % listExtraEx{j,3}=stri(findescriptionEx+1:end);
         listExtraEx{j,3}=escapeHTMLText(StringWithoutLTandGT);
