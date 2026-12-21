@@ -4,6 +4,7 @@
  * Usage:
  *   [kD, kW, kstar] = quickselectFSwmex(D, W, p)
  *   [kD, kW, kstar] = quickselectFSwmex(D, W, p, inplace)
+ *   [kD, kW, kstar] = quickselectFSwmex(D, W, p, inplace, kiniindex)
  *   [kD, kW, kstar, Dr, Wr] = quickselectFSwmex(...)
  *
  * Inputs:
@@ -15,6 +16,10 @@
  *             1: the function works directly on D and W, which are reordered.
  *             Use it only when D and W can be overwritten: MATLAB variables
  *             that share their data with D or W are changed as well.
+ *   kiniindex - (optional) oracle, as in quickselectFSmex: 1-based position
+ *             in D of an element expected to be close to the solution. The
+ *             first partition uses it as pivot. Default ([] or absent):
+ *             position ceil(n*p).
  *
  * Outputs:
  *   kD, kW  - the weighted order statistic and its weight.
@@ -123,6 +128,22 @@ void
     // Numerical tolerance for Bleich-Overton condition
     // Using machine epsilon scaled by weight sum magnitude
     double tol = fabs(sumW) * 2.2204460492503131e-16 * 100.0;  // 100 * eps(sumW)
+    
+    // Oracle (optional 5th input, 1-based, as in quickselectFSmex): the
+    // first pivot is the element in position kiniindex.
+    if (nrhs > 4 && !mxIsEmpty(prhs[4]))
+    {
+        int kini = (int)mxGetScalar(prhs[4]) - 1;
+        if (kini < 0 || kini >= n)
+            mexErrMsgIdAndTxt("FSDA:quickselectFSwmex:WrongInput",
+                    "kiniindex must be between 1 and numel(D).");
+        if (kini != k)
+        {
+            double t;
+            t = D[k]; D[k] = D[kini]; D[kini] = t;
+            t = W[k]; W[k] = W[kini]; W[kini] = t;
+        }
+    }
     
     while ( BleichOverton )
     {

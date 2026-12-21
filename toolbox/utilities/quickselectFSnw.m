@@ -1,4 +1,4 @@
-function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort)
+function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort,kiniindex)
 % quickselectFSnw extends quickselectFSw to negative weights
 %
 %<a href="matlab: docsearchFS('quickselectFSnw')">Link to the help function</a>
@@ -47,6 +47,15 @@ function [kD , kW , kstar, varargout]  = quickselectFSnw(D,W,p,nmex,nsort)
 %      returns the first one, which may differ from the one found by the
 %      quickselect approach.
 %      Example - 'nsort',100
+%      Data Types - double
+%
+%  kiniindex: oracle. Scalar. Position in D of an element expected to be
+%      close to the solution: the first partition uses D(kiniindex) as
+%      pivot, as kiniindex in quickselectFS. When the guess is good, the
+%      first pass already leaves a short window. The default, [], uses the
+%      element in position ceil(n*p). Inside the simplex, a natural choice
+%      is the element closest to the step of the previous iteration.
+%      Example - 10
 %      Data Types - double
 %
 % Output:
@@ -262,6 +271,7 @@ if nargin<3 || p<0 %|| p>1
 end
 if nargin<4, nmex  = 0; end
 if nargin<5, nsort = 0; end
+if nargin<6, kiniindex = []; end
 
 % Small samples: sort the W-signed data, as in Arce (1998).
 if n <= nsort
@@ -287,9 +297,9 @@ end
 % Mex: D and W are passed by value, their reordered copies are returned.
 if mexOK && n >= nmex && isa(D,'double') && isa(W,'double')
     if nargout < 4
-        [kD, kW, kstar] = aux.quickselectFSnwmex(D,W,p);
+        [kD, kW, kstar] = aux.quickselectFSnwmex(D,W,p,0,kiniindex);
     else
-        [kD, kW, kstar, D, W] = aux.quickselectFSnwmex(D,W,p);
+        [kD, kW, kstar, D, W] = aux.quickselectFSnwmex(D,W,p,0,kiniindex);
         varargout{1} = [D(:) , W(:)];
     end
     return
@@ -323,6 +333,13 @@ D = [D(:) , W(:)];
 
 % 3a. The pivot k is set to get elements partially ordered in D(1:k,:)
 k = ceil(n*p);
+
+% 3a'. Oracle (optional): the first pivot is the element in position
+%      kiniindex, as in quickselectFS (its sign flag moves with it).
+if ~isempty(kiniindex) && kiniindex ~= k
+    Dk = D(k,:); D(k,:) = D(kiniindex,:); D(kiniindex,:) = Dk;
+    sk = sWb(k); sWb(k) = sWb(kiniindex); sWb(kiniindex) = sk;
+end
 
 % 3b. p is modified to treat the general case when sum of weights > 0 
 % but different than 1
