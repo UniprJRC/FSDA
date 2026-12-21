@@ -255,7 +255,8 @@ function [out]  = MixSim(k,v,varargin)
 %  This probability is computed using routine ncx2mixtcdf.m
 %
 %
-% See also: tkmeans, tclust, tclustreg, lga, rlga, ncx2mixtcdf, restreigen
+% See also: MixSimt, tclust, tclustreg, lga, rlga, ncx2mixtcdf, restreigen,
+% 
 %
 % References:
 %

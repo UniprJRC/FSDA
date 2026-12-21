@@ -95,13 +95,13 @@ function [out]  = MixSimT(k,v,nu,varargin)
 %               rule; it is not an error bound for the angular integration.
 %               Example - 'tol',1e-4
 %               Data Types - double
-% NumDirections : Number of directions used by overlapPairT when v>=2.
+% NumDirections : Number of directions used by overlapT when v>=2.
 %               Scalar integer. The default value is 1024. For v=1 the
 %               directional calculation is exact.
 %               Example - 'NumDirections',4096
 %               Data Types - double
 % RootTolerance : Relative tolerance used to isolate radial roots in
-%               overlapPairT. The default value is 1e-10.
+%               overlapT. The default value is 1e-10.
 %               Example - 'RootTolerance',1e-8
 %               Data Types - double
 % MaxIterations : Maximum number of bisection iterations used in each
@@ -136,7 +136,6 @@ function [out]  = MixSimT(k,v,nu,varargin)
 %  Output:
 %
 %         out: structure which contains the following fields
-%
 %            out.Pi  = vector of length k containing the mixing
 %                      proportions. sum(out.Pi)=1
 %            out.Mu  = k-by-v matrix containing the component locations.
@@ -194,10 +193,12 @@ function [out]  = MixSimT(k,v,nu,varargin)
 %
 %  The pairwise overlap is $w_{j|i}+w_{i|j}$. OmegaMap contains the conditional
 %  misclassification probabilities, with OmegaMap(i,j)=$w_{j|i}$. These
-%  probabilities are computed by overlapPairT. The radial calculation is
-%  deterministic conditional on each direction; the directional average is
-%  exact for v=1 and numerical for v>=2. Increase NumDirections to assess
-%  angular refinement. No angular integration error estimate is returned.
+%  probabilities are computed by overlapT. Normal-normal pairs use the exact
+%  Gaussian calculation in overlap; pairs containing a finite-nu component
+%  use the directional radial calculation in overlapPairT. The directional
+%  average is exact for v=1 and numerical for v>=2. Increase NumDirections
+%  to assess angular refinement. No angular integration error estimate is
+%  returned.
 %
 %  The function generates mixing proportions, locations and scatter
 %  matrices. With one overlap target, a common scatter multiplier is
@@ -218,7 +219,7 @@ function [out]  = MixSimT(k,v,nu,varargin)
 %  mixing proportions are equal. Otherwise, the component with the larger
 %  mixing proportion receives the tie.
 %
-%  See also: MixSim, overlap, overlapPairT, simdataset
+%  See also: MixSim, overlap, overlapT, simdataset
 %
 %  References:
 %
@@ -644,7 +645,10 @@ scaleMin = 1e-8;
 scaleMax = 1e8;
 scale = 1;
 emptyLogBracket = [NaN NaN];
-[map0,sum0] = computeOverlapMap(Mu,S0,nu,Pi,options);
+[map0,~,~,~,~,sum0] = overlapT( ...
+    length(Pi),size(Mu,2),Pi,Mu,S0,nu, ...
+    'NumDirections',options.NumDirections, ...
+    'RootTolerance',options.RootTolerance);
 obj0 = sum0.(targetName);
 bestScale = scale;
 bestMap = map0;
@@ -671,7 +675,10 @@ if obj0<target
     bracketed = false;
     while upper<scaleMax
         upper = min(2*upper,scaleMax);
-        [map,sumNow] = computeOverlapMap(Mu,upper*S0,nu,Pi,options);
+        [map,~,~,~,~,sumNow] = overlapT( ...
+            length(Pi),size(Mu,2),Pi,Mu,upper*S0,nu, ...
+            'NumDirections',options.NumDirections, ...
+            'RootTolerance',options.RootTolerance);
         iterations = iterations+1;
         value = sumNow.(targetName);
         if abs(value-target)<bestDiff
@@ -704,7 +711,10 @@ else
     bracketed = false;
     while lower>scaleMin
         lower = max(lower/2,scaleMin);
-        [map,sumNow] = computeOverlapMap(Mu,lower*S0,nu,Pi,options);
+        [map,~,~,~,~,sumNow] = overlapT( ...
+            length(Pi),size(Mu,2),Pi,Mu,lower*S0,nu, ...
+            'NumDirections',options.NumDirections, ...
+            'RootTolerance',options.RootTolerance);
         iterations = iterations+1;
         value = sumNow.(targetName);
         if abs(value-target)<bestDiff
@@ -756,7 +766,10 @@ exactRoot=false;
 for ib=1:options.MaxIterations
     xMid=(xLower+xUpper)/2;
     scaleMid=exp(xMid);
-    [mapMid,sumMid] = computeOverlapMap(Mu,scaleMid*S0,nu,Pi,options);
+    [mapMid,~,~,~,~,sumMid] = overlapT( ...
+        length(Pi),size(Mu,2),Pi,Mu,scaleMid*S0,nu, ...
+        'NumDirections',options.NumDirections, ...
+        'RootTolerance',options.RootTolerance);
     iterations = iterations+1;
     valueMid=sumMid.(targetName);
     fMid=valueMid-target;
@@ -798,7 +811,10 @@ if ~isempty(lastSummary) && scaleFactor==lastScale
     OmegaMap=lastMap;
     summary=lastSummary;
 else
-    [OmegaMap,summary]=computeOverlapMap(Mu,scaleFactor*S0,nu,Pi,options);
+    [OmegaMap,~,~,~,~,summary] = overlapT( ...
+        length(Pi),size(Mu,2),Pi,Mu,scaleFactor*S0,nu, ...
+        'NumDirections',options.NumDirections, ...
+        'RootTolerance',options.RootTolerance);
     iterations=iterations+1;
 end
 bestDiff=abs(summary.(targetName)-target);
@@ -845,7 +861,10 @@ function [componentScaleFactors,OmegaMap,summary,info] = ...
 
 k=length(Pi);
 componentScaleFactors=ones(k,1);
-[bestMap,bestSummary]=computeOverlapMap(Mu,Sbase,nu,Pi,options);
+[bestMap,~,~,~,~,bestSummary] = overlapT( ...
+    length(Pi),size(Mu,2),Pi,Mu,Sbase,nu, ...
+    'NumDirections',options.NumDirections, ...
+    'RootTolerance',options.RootTolerance);
 summary=bestSummary;
 bestScore=abs(summary.MaxOmega-options.MaxOmega)+ ...
     abs(summary.BarOmega-options.BarOmega);
@@ -897,7 +916,10 @@ for iexpand=1:10
     for iq=1:2
         q=qValues(iq);
         Stry=applySelectiveScale(Sbase,free,q);
-        [mapTry,sumTry]=computeOverlapMap(Mu,Stry,nu,Pi,options);
+        [mapTry,~,~,~,~,sumTry] = overlapT( ...
+            length(Pi),size(Mu,2),Pi,Mu,Stry,nu, ...
+            'NumDirections',options.NumDirections, ...
+            'RootTolerance',options.RootTolerance);
         iterations=iterations+1;
         score=abs(sumTry.MaxOmega-options.MaxOmega)+ ...
             abs(sumTry.BarOmega-options.BarOmega);
@@ -954,13 +976,19 @@ for ib=1:length(order)
     qLower=min(brackets(order(ib),:));
     qUpper=max(brackets(order(ib),:));
     SLower=applySelectiveScale(Sbase,free,qLower);
-    [~,sumLower]=computeOverlapMap(Mu,SLower,nu,Pi,options);
+    [~,~,~,~,~,sumLower] = overlapT( ...
+        length(Pi),size(Mu,2),Pi,Mu,SLower,nu, ...
+        'NumDirections',options.NumDirections, ...
+        'RootTolerance',options.RootTolerance);
     iterations=iterations+1;
     fLower=sumLower.BarOmega-options.BarOmega;
     for iter=1:options.MaxIterations
         qMid=exp((log(qLower)+log(qUpper))/2);
         SMid=applySelectiveScale(Sbase,free,qMid);
-        [mapMid,sumMid]=computeOverlapMap(Mu,SMid,nu,Pi,options);
+        [mapMid,~,~,~,~,sumMid] = overlapT( ...
+            length(Pi),size(Mu,2),Pi,Mu,SMid,nu, ...
+            'NumDirections',options.NumDirections, ...
+            'RootTolerance',options.RootTolerance);
         iterations=iterations+1;
         fMid=sumMid.BarOmega-options.BarOmega;
         score=abs(sumMid.MaxOmega-options.MaxOmega)+ ...
@@ -1015,34 +1043,6 @@ S=Sbase;
 for jj=free(:)'
     S(:,:,jj)=q*Sbase(:,:,jj);
 end
-end
-
-function [OmegaMap,summary] = computeOverlapMap(Mu,S,nu,Pi,options)
-k=length(Pi);
-OmegaMap=eye(k);
-pairValues=zeros(k*(k-1)/2,1);
-pairIndex=zeros(k*(k-1)/2,2);
-counter=0;
-for i=1:k-1
-    for j=i+1:k
-        [wJgivenI,wIgivenJ] = overlapPairT( ...
-            Mu(i,:),S(:,:,i),nu(i),Pi(i), ...
-            Mu(j,:),S(:,:,j),nu(j),Pi(j), ...
-            'NumDirections',options.NumDirections, ...
-            'RootTolerance',options.RootTolerance);
-        OmegaMap(i,j)=wJgivenI;
-        OmegaMap(j,i)=wIgivenJ;
-        counter=counter+1;
-        pairValues(counter)=wJgivenI+wIgivenJ;
-        pairIndex(counter,:)=[i j];
-    end
-end
-[maxValue,indexMax]=max(pairValues);
-summary=struct;
-summary.BarOmega=mean(pairValues);
-summary.MaxOmega=maxValue;
-summary.StdOmega=std(pairValues);
-summary.rcMax=pairIndex(indexMax,:);
 end
 
 function Pigen=genPi(k,PiLow)

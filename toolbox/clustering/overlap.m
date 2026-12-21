@@ -66,7 +66,7 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax] = overlap(k, v, Pi, Mu,
 %               of components producing the highest overlap (largest off
 %               diagonal element of matrix OmegaMap).
 %
-% See also: FSReda, LXS.m
+% See also: FSReda, LXS.m, overlapT, MixSimT
 %
 % References:
 %

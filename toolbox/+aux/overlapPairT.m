@@ -85,7 +85,7 @@ function [wJgivenI,wIgivenJ,omega,info] = overlapPairT( ...
 % [wJgivenI,wIgivenJ,omega,info] = overlapPairT( ...
 %     muI,SI,nuI,piI,muJ,SJ,nuJ,piJ,'NumDirections',4096);
 %
-% See also: overlap, MixSim, MixSimt, overlapPairT_validation
+% See also: overlap, overlapT, MixSim, MixSimT, overlapPairT_validation
 %
 % This function belongs to the FSDA toolbox category: CLUS-MixSim.
 
@@ -538,3 +538,4 @@ for j = 2:length(values)
 end
 values = values(keep);
 end
+
