@@ -3580,6 +3580,11 @@ end
         set(hLabels,{'String'},LabelStringCut);
     end
 
+
+if nargout==0
+    clear H
+end
+
 end
 %FScategory:VIS-Mult
 
