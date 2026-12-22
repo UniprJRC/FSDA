@@ -219,7 +219,7 @@ function [X,id,idLabels]=simdataset(n, Pi, Mu, S, varargin)
 %     idLabels : String column vector with one descriptive label for each
 %                row of X. For simulated mixture observations, labels
 %                identify both the component number and its distribution,
-%                for example "Component 1: t_5" or "Component 2: normal".
+%                for example "Component 1: t_{5}" or "Component 2: normal".
 %                Outlier groups are labelled "Outlier group 1", etc. For
 %                an existing data matrix, labels identify the component
 %                number only. This output can be supplied directly to the
@@ -992,8 +992,8 @@ if nargout > 2
             if isinf(nuComponents(j))
                 componentLabel = "Component " + string(j) + ": normal";
             else
-                componentLabel = "Component " + string(j) + ": t_" + ...
-                    string(nuComponents(j));
+                componentLabel = "Component " + string(j) + ": t_{" + ...
+                    string(nuComponents(j)) + "}";
             end
         else
             componentLabel = "Component " + string(j);
