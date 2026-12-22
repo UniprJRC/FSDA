@@ -34,7 +34,6 @@ function addFSDA2path(FSroot)
 % \utilities_stat;
 % \utilities_help;
 % \examples;
-% \FSDAdemos
 %
 % In order to check that the previous folders have been added to path click
 % on Home|Set Path
@@ -92,8 +91,7 @@ addp=[FSroot ';' ...
     FSroot f 'utilities;' ...
     FSroot f 'utilities_stat;' ...
     FSroot f 'utilities_help;' ...
-    FSroot f 'examples;'...
-    FSroot f 'FSDAdemos' ];
+    FSroot f 'examples;'];
 
 path(addp,path);
 try
