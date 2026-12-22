@@ -1,3 +1,4 @@
+%% examples_MixSimT
 %examples_MixSimT illustrates overlap calculation and mixture generation
 % for multivariate Student t and normal components.
 %
