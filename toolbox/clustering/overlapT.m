@@ -78,6 +78,11 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %
 % References:
 %
+% Andrews, J. L., Wickins, J. R., Boers, N. M. and McNicholas, P. D. (2018),
+% tEIGEN: An R package for model-based clustering and classification via the
+% multivariate t distribution, Journal of Statistical Software, Vol. 83,
+% No. 7, pp. 1-32. doi:10.18637/jss.v083.i07.
+%
 % Maitra, R. and Melnykov, V. (2010), Simulating data to study performance
 % of finite mixture modeling and clustering algorithms, The Journal of
 % Computational and Graphical Statistics, Vol. 19, pp. 354-376.
@@ -126,6 +131,57 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
     nu = Inf;
     [OmegaMapT, BarOmegaT, MaxOmegaT] = overlapT(k,v,Pi,Mu,S,nu);
     [OmegaMap, BarOmega, MaxOmega] = overlap(k,v,Pi,Mu,S);
+%}
+
+%{
+    %% Iris data: use the known species labels and degrees of freedom from tEIGEN.
+    % Loads meas and species from Fisher iris
+    load fisheriris                 
+    componentNames = {'setosa','versicolor','virginica'};
+    k = numel(componentNames);
+    v = size(meas,2);
+    Pi = zeros(1,k);
+    Mu = zeros(k,v);
+    V = zeros(v,v,k);
+    for j = 1:k
+        id = strcmp(species,componentNames{j});
+        Pi(j) = sum(id)/numel(species);
+        Mu(j,:) = mean(meas(id,:),1);
+        V(:,:,j) = cov(meas(id,:));
+    end
+    
+    % Mu and V use the true species labels; the degrees of freedom below
+    % are taken from the separate tEIGEN mixture fits.
+    % The component-specific tEIGEN estimates are ordered by their dominant
+    % species assignments: setosa, versicolor, and virginica. The common-df
+    % fit estimates one shared value for all three components.
+    nuSpecific = [71.119328 53.063960 4.915117];
+    nuCommon = 12.177970*ones(1,k);
+
+    % V contains the within-species sample covariances. Convert each one to
+    % the Student-t scatter matrix so that the fitted t covariance equals V.
+    SSpecific = zeros(v,v,k);
+    SCommon = zeros(v,v,k);
+    for j = 1:k
+        SSpecific(:,:,j) = ((nuSpecific(j)-2)/nuSpecific(j))*V(:,:,j);
+        SCommon(:,:,j) = ((nuCommon(j)-2)/nuCommon(j))*V(:,:,j);
+    end
+    
+    [OmegaMapSpecific, BarOmegaSpecific, MaxOmegaSpecific, ...
+        StdOmegaSpecific, rcMaxSpecific, summarySpecific] = ...
+        overlapT(k,v,Pi,Mu,SSpecific,nuSpecific,'NumDirections',16384);
+    [OmegaMapCommon, BarOmegaCommon, MaxOmegaCommon, ...
+        StdOmegaCommon, rcMaxCommon, summaryCommon] = ...
+        overlapT(k,v,Pi,Mu,SCommon,nuCommon,'NumDirections',16384);
+    
+    % Rows and columns of each map follow componentNames.
+    disp(componentNames')
+    disp('Overlap map specific df')
+    disp(array2table(OmegaMapSpecific,"RowNames",componentNames,"VariableNames",componentNames))
+    disp(summarySpecific)
+    disp('Overlap map common df')
+    disp(array2table(OmegaMapCommon,"RowNames",componentNames,"VariableNames",componentNames))
+    disp(summaryCommon)
 %}
 
 %% Beginning of code
