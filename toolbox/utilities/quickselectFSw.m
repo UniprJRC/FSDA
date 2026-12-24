@@ -1,4 +1,4 @@
-function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniindex)
+function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniindex,ties)
 % quickselectFSw finds the 100*p-th weighted order statistic for $0<p<1$
 %
 %<a href="matlab: docsearchFS('quickselectFSw')">Link to the help function</a>
@@ -62,6 +62,32 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %      is the element closest to the step of the previous iteration.
 %      Example - 10
 %      Data Types - double
+%
+%  ties: tied data. Boolean. If true, the weighted order statistic is found
+%      with the mex function quickselectFSw3waysmex, which partitions the
+%      array in three parts (smaller, equal, larger) and moves together all
+%      the elements equal to the pivot. The default is false: the elements equal
+%      to the pivot are moved one at a time, and the time can grow
+%      quadratically when many elements of D are equal. The function does
+%      not detect ties: the user has to set the option. As a rule of thumb,
+%      it is useful from n of about 10^5 if D has very few distinct values,
+%      and from about 10^6 if D contains rounded data. Without ties the
+%      mex gives the same outputs as with ties=false, in the same time.
+%      The other options have the same role as with ties=false:
+%      - nsort: when numel(D) <= nsort, sort is used, whatever ties is.
+%      - nmex: the mex is used when numel(D) >= nmex. Otherwise, or if the
+%        mex file is not available, or if D or W are not double, sort is
+%        used in place of the interpreted code, because its time does not
+%        depend on the ties. Therefore nmex = Inf always uses sort.
+%      - kiniindex: used by the mex as first pivot, ignored by sort.
+%      With tied data the solution is equally valid, but with respect to
+%      ties=false:
+%      - kW and kstar can refer to another of the elements equal to kD;
+%      - kD can change only if the weight up to an element is exactly 100*p
+%        per cent of the total: that element and the next one then both
+%        satisfy the definition of weighted order statistic.
+%      Example - true
+%      Data Types - logical
 %
 % Output:
 %
@@ -398,7 +424,7 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
     % Here we verify that the sort path gives the same weighted order
     % statistic as the default quickselect path, and show that the fourth
     % output is fully sorted when nsort is active.
-    rng('default');
+    rng(1);
     n = 15;
     D = randn(n,1);
     W = abs(randn(n,1));
@@ -443,12 +469,32 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 
     % Oracle call: supply the position of the true answer as kiniindex.
     % In practice the oracle is an educated guess; here we use the exact
-    % position (found in the first call) to illustrate the interface.
-    [kD_ora, kW_ora, kstar_ora] = quickselectFSw(D, W, p, Inf, 0, kstar_def);
+    % position to illustrate the interface. Note that kstar_def cannot be
+    % used, because it is a position in the reordered array, not in D.
+    kini = find(D == kD_def, 1);
+    [kD_ora, kW_ora, kstar_ora] = quickselectFSw(D, W, p, Inf, 0, kini);
 
     fprintf('Default call : kD = %.6f,  kstar = %d\n', kD_def, kstar_def);
     fprintf('Oracle call  : kD = %.6f,  kstar = %d\n', kD_ora, kstar_ora);
     fprintf('Results agree: %d\n', kD_def == kD_ora);
+%}
+
+%{
+    %% quickselectFSw with tied data: option ties.
+    % With few distinct values many elements of D are equal, and the default
+    % algorithm, which moves them one at a time, becomes slow. With
+    % ties=true all of them are moved together (or sort is used, if the mex
+    % quickselectFSw3waysmex is not available). The two solutions are the same, but
+    % kW and kstar can refer to different elements among those equal to kD.
+    n = 50000;
+    D = ceil(5*rand(n,1));          % 5 distinct values
+    W = rand(n,1);
+    t0 = tic; [kD0, kW0, kstar0] = quickselectFSw(D,W,0.3);
+    t0 = toc(t0);
+    t1 = tic; [kD1, kW1, kstar1] = quickselectFSw(D,W,0.3,0,0,[],true);
+    t1 = toc(t1);
+    fprintf('default   : kD = %d, kstar = %d, %.5f seconds\n', kD0, kstar0, t0);
+    fprintf('ties=true : kD = %d, kstar = %d, %.5f seconds\n', kD1, kstar1, t1);
 %}
 
 %% Beginning of code
@@ -466,6 +512,27 @@ end
 if nargin<4, nmex  = 0; end
 if nargin<5, nsort = 0; end
 if nargin<6, kiniindex = []; end
+if nargin<7 || isempty(ties), ties = false; end
+
+% Tied data (option ties): three-way mex or, if it cannot be used, sort.
+persistent mex3OK
+if ties && n > nsort
+    if isempty(mex3OK)
+        mex3OK = ~isempty(which('aux.quickselectFSw3waysmex'));
+    end
+    if mex3OK && n >= nmex && isa(D,'double') && isa(W,'double')
+        if nargout < 4
+            [kD, kW, kstar] = aux.quickselectFSw3waysmex(D,W,p,0,kiniindex);
+        else
+            [kD, kW, kstar, D, W] = aux.quickselectFSw3waysmex(D,W,p,0,kiniindex);
+            D = [D(:) , W(:)];
+            D(1:kstar-1,:) = sortrows(D(1:kstar-1,:));
+            varargout{1} = D;
+        end
+        return
+    end
+    nsort = Inf;     % the next block is executed
+end
 
 % Small samples: sort.
 if n <= nsort

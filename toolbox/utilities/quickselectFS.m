@@ -6,9 +6,13 @@ function [kE , varargout] = quickselectFS(A,k,kiniindex,nmex,nsort)
 % quickselectFS is a linear algorithm equivalent to quickselect (Hoare's
 % Find), which computes order statistics with an approach that avoids
 % recursion and repeated calls to partitioning functions.
-% REMARK: we also provide the mex counterpart, quickselectFSmex, with the
+%
+% REMARK 1: we also provide the mex counterpart, quickselectFSmex, with the
 % same interface; see the last example to understand how it works. 
-
+%
+% REMARK 2: with many repeated values the computing time can grow
+% quadratically with n. In that case use sort, or quickselectFSw with equal
+% weights and option 'ties' set to true.
 %
 % Required input arguments:
 %
