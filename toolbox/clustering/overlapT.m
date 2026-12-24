@@ -144,7 +144,7 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %}
 
 %{
-    %% Compare Davies and directional calculations for equal finite df.
+    % Compare Davies and directional calculations for equal finite df.
     k = 2;
     v = 2;
     Pi = [0.35 0.65];
@@ -179,6 +179,65 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
     disp(OmegaDirectional)
 %}
 
+%{
+    %% Compare Davies and directional methods for five equal-nu components.
+    k = 5;
+    v = 2;
+    Pi = [0.15 0.20 0.25 0.18 0.22];
+    Mu = [-2.0 -0.5;
+          -0.8  1.5;
+           0.8 -1.6;
+           2.0  0.6;
+           0.2  2.2];
+
+    S = zeros(v,v,k);
+    S(:,:,1) = [1.00  0.20;  0.20 0.85];
+    S(:,:,2) = [0.90 -0.15; -0.15 1.20];
+    S(:,:,3) = [1.10  0.25;  0.25 0.90];
+    S(:,:,4) = [0.80  0.10;  0.10 1.30];
+    S(:,:,5) = [1.20 -0.20; -0.20 0.85];
+    nu = 5*ones(1,k);
+
+    % overlapT uses Davies for all equal-nu pairs.
+    tic
+    [OmegaDavies,BarOmegaDavies] = overlapT( ...
+        k,v,Pi,Mu,S,nu,'NumLaguerreNodes',128);
+    timeDavies = toc;
+
+    % Compute the same pairwise overlaps directly with the directional method.
+    OmegaDirectional = eye(k);
+    pairValues = zeros(k*(k-1)/2,1);
+    counter = 0;
+
+    tic
+    for i = 1:k-1
+        for j = i+1:k
+            [wJgivenI,wIgivenJ] = aux.overlapPairT( ...
+                Mu(i,:),S(:,:,i),nu(i),Pi(i), ...
+                Mu(j,:),S(:,:,j),nu(j),Pi(j), ...
+                'NumDirections',8192,'RootTolerance',1e-10);
+
+            OmegaDirectional(i,j) = wJgivenI;
+            OmegaDirectional(j,i) = wIgivenJ;
+            counter = counter+1;
+            pairValues(counter) = wJgivenI+wIgivenJ;
+        end
+    end
+    timeDirectional = toc;
+
+    BarOmegaDirectional = mean(pairValues);
+    fprintf('BarOmega: Davies %.8g; directional %.8g\n', ...
+        BarOmegaDavies,BarOmegaDirectional);
+    fprintf('Maximum map difference: %.3g\n', ...
+        max(abs(OmegaDavies(:)-OmegaDirectional(:))));
+    fprintf('Elapsed time: Davies %.3g s; directional %.3g s\n', ...
+        timeDavies,timeDirectional);
+
+    disp('Davies overlap map')
+    disp(OmegaDavies)
+    disp('Directional overlap map')
+    disp(OmegaDirectional)
+%}
 %{
     %% With normal components, overlapT uses the exact calculation in overlap.
     k = 2;
@@ -296,29 +355,84 @@ if any(isnan(nu)) || any(nu <= 0)
         'Degrees of freedom must be positive finite values or Inf.');
 end
 
-parser = inputParser;
-parser.FunctionName = 'overlapT';
-addParameter(parser,'NumDirections',1024, ...
-    @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && ...
-    x >= 8 && x == floor(x));
-addParameter(parser,'RootTolerance',1e-10, ...
-    @(x) isnumeric(x) && isscalar(x) && isreal(x) && ...
-    isfinite(x) && x > 0);
-addParameter(parser,'NumLaguerreNodes',128, ...
-    @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && ...
-    x >= 8 && x == floor(x));
-addParameter(parser,'DaviesTolerance',1e-8, ...
-    @(x) isnumeric(x) && isscalar(x) && isreal(x) && ...
-    isfinite(x) && x > 0 && x < 1);
-addParameter(parser,'DaviesLimit',1e6, ...
-    @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && ...
-    x >= 1 && x == floor(x));
-parse(parser,varargin{:});
-numDirections = parser.Results.NumDirections;
-rootTol = parser.Results.RootTolerance;
-numLaguerreNodes = parser.Results.NumLaguerreNodes;
-daviesTol = parser.Results.DaviesTolerance;
-daviesLimit = parser.Results.DaviesLimit;
+numDirectionsdef = 1024;
+rootToldef = 1e-10;
+numLaguerreNodesdef = 128;
+daviesToldef = 1e-8;
+daviesLimitdef = 1e6;
+options = struct('NumDirections',numDirectionsdef, ...
+    'RootTolerance',rootToldef, ...
+    'NumLaguerreNodes',numLaguerreNodesdef, ...
+    'DaviesTolerance',daviesToldef, ...
+    'DaviesLimit',daviesLimitdef);
+
+[varargin{:}] = convertStringsToChars(varargin{:});
+UserOptions = varargin(1:2:length(varargin));
+if ~isempty(UserOptions)
+
+    % Check that every option is followed by a value.
+    if length(varargin) ~= 2*length(UserOptions)
+        error('FSDA:overlapT:WrongInputOpt', ...
+            ['Number of supplied options is invalid. Probably values ', ...
+             'for some parameters are missing.']);
+    end
+
+    % Check that option names are character vectors and are recognized.
+    if ~all(cellfun(@ischar,UserOptions))
+        error('FSDA:overlapT:WrongInputOpt', ...
+            'Option names must be character vectors or string scalars.');
+    end
+    inpchk = isfield(options,UserOptions);
+    WrongOptions = UserOptions(inpchk==0);
+    if ~isempty(WrongOptions)
+        disp(strcat('Non existent user option found->',char(WrongOptions{:})))
+        error('FSDA:overlapT:NonExistInputOpt', ...
+            'In total %d non-existent user options found.',length(WrongOptions));
+    end
+
+    % Store the values supplied by the user in the options structure.
+    for ii = 1:2:length(varargin)
+        options.(varargin{ii}) = varargin{ii+1};
+    end
+end
+
+numDirections = options.NumDirections;
+rootTol = options.RootTolerance;
+numLaguerreNodes = options.NumLaguerreNodes;
+daviesTol = options.DaviesTolerance;
+daviesLimit = options.DaviesLimit;
+
+% Validate the option values.
+if ~isnumeric(numDirections) || ~isscalar(numDirections) || ...
+        ~isreal(numDirections) || ~isfinite(numDirections) || ...
+        numDirections < 8 || numDirections ~= floor(numDirections)
+    error('FSDA:overlapT:WrongNumDirections', ...
+        'NumDirections must be an integer scalar greater than or equal to 8.');
+end
+if ~isnumeric(rootTol) || ~isscalar(rootTol) || ~isreal(rootTol) || ...
+        ~isfinite(rootTol) || rootTol <= 0
+    error('FSDA:overlapT:WrongRootTolerance', ...
+        'RootTolerance must be a positive finite scalar.');
+end
+if ~isnumeric(numLaguerreNodes) || ~isscalar(numLaguerreNodes) || ...
+        ~isreal(numLaguerreNodes) || ~isfinite(numLaguerreNodes) || ...
+        numLaguerreNodes < 8 || numLaguerreNodes ~= floor(numLaguerreNodes)
+    error('FSDA:overlapT:WrongNumLaguerreNodes', ...
+        ['NumLaguerreNodes must be an integer scalar greater than or ', ...
+         'equal to 8.']);
+end
+if ~isnumeric(daviesTol) || ~isscalar(daviesTol) || ...
+        ~isreal(daviesTol) || ~isfinite(daviesTol) || ...
+        daviesTol <= 0 || daviesTol >= 1
+    error('FSDA:overlapT:WrongDaviesTolerance', ...
+        'DaviesTolerance must be a finite scalar between 0 and 1.');
+end
+if ~isnumeric(daviesLimit) || ~isscalar(daviesLimit) || ...
+        ~isreal(daviesLimit) || ~isfinite(daviesLimit) || ...
+        daviesLimit < 1 || daviesLimit ~= floor(daviesLimit)
+    error('FSDA:overlapT:WrongDaviesLimit', ...
+        'DaviesLimit must be a positive integer scalar.');
+end
 
 % Preserve the exact Gaussian calculation when every component is normal.
 if all(isinf(nu))
