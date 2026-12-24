@@ -36,6 +36,19 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %       Scalar. Default is 1e-10.
 %               Example - 'RootTolerance', 1e-8
 %               Data Types - double
+%  NumLaguerreNodes : number of generalized Gauss-Laguerre nodes used for
+%       pairs with equal finite degrees of freedom. Integer scalar. Default
+%       is 128.
+%               Example - 'NumLaguerreNodes', 256
+%               Data Types - double
+%  DaviesTolerance : tolerance passed to ncx2mixtcdf for each conditional
+%       Gaussian quadratic-form probability. Default is 1e-8.
+%               Example - 'DaviesTolerance', 1e-9
+%               Data Types - double
+%  DaviesLimit : maximum number of integration terms passed to ncx2mixtcdf.
+%       Positive integer scalar. Default is 1e6.
+%               Example - 'DaviesLimit', 1e7
+%               Data Types - double
 %
 %  Output:
 %
@@ -63,18 +76,21 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %
 %  More About:
 %
-%  For pairs of normal components, the exact calculation in overlap is
-%  used. For pairs containing a finite-nu component, the radial calculation
-%  in aux.overlapPairT is used. It is exact over directions when v=1 and
-%  uses numerical angular integration when v>=2. The calculation is
-%  deterministic for fixed inputs. No angular integration error estimate is
-%  returned.
+%  Normal-normal pairs use the exact calculation in overlap. Student-t
+%  pairs with the same finite degrees of freedom use the gamma scale-mixture
+%  representation, generalized Gauss-Laguerre quadrature, and ncx2mixtcdf.
+%  For each direction, the outer integral is over the source component's
+%  gamma scale.
+%  Unequal-nu and mixed Student-t/normal pairs use aux.overlapPairT, which is
+%  exact over directions when v=1 and uses numerical angular integration
+%  when v>=2. The directional calculation is deterministic for fixed inputs;
+%  it does not return an angular integration error estimate.
 %
 %  For a Student-t component with degrees of freedom nu(j), the covariance
 %  matrix is nu(j)/(nu(j)-2)*S(:,:,j) when nu(j)>2. When nu(j)<=2, the
 %  covariance matrix does not exist.
 %
-% See also: overlap, aux.overlapPairT, MixSimT, MixSim
+% See also: overlap, ncx2mixtcdf, aux.overlapPairT, MixSimT, MixSim
 %
 % References:
 %
@@ -82,6 +98,12 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 % tEIGEN: An R package for model-based clustering and classification via the
 % multivariate t distribution, Journal of Statistical Software, Vol. 83,
 % No. 7, pp. 1-32. doi:10.18637/jss.v083.i07.
+%
+% Davies, R. B. (1973), Numerical inversion of a characteristic function,
+% Biometrika, Vol. 60, pp. 415-417.
+%
+% Davies, R. B. (1980), The distribution of a linear combination of
+% chi-square random variables, Applied Statistics, Vol. 29, pp. 323-333.
 %
 % Maitra, R. and Melnykov, V. (2010), Simulating data to study performance
 % of finite mixture modeling and clustering algorithms, The Journal of
@@ -119,6 +141,42 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 
     disp(OmegaMap)
     disp(summary)
+%}
+
+%{
+    %% Compare Davies and directional calculations for equal finite df.
+    k = 2;
+    v = 2;
+    Pi = [0.35 0.65];
+    Mu = [-1.0 0.0; 1.25 0.9];
+    S = cat(3,[1.00 0.35;0.35 0.80], ...
+        [0.75 -0.18;-0.18 1.25]);
+    nu = [5 5];
+
+    % overlapT selects the Davies calculation for this equal-nu pair.
+    tic
+    [OmegaDavies,BarOmegaDavies] = overlapT( ...
+        k,v,Pi,Mu,S,nu,'NumLaguerreNodes',128);
+    timeDavies = toc;
+
+    % Evaluate the same pair with the directional method.
+    tic
+    [w2given1,w1given2] = aux.overlapPairT( ...
+        Mu(1,:),S(:,:,1),nu(1),Pi(1), ...
+        Mu(2,:),S(:,:,2),nu(2),Pi(2), ...
+        'NumDirections',16384,'RootTolerance',1e-10);
+    timeDirectional = toc;
+
+    OmegaDirectional = [1 w2given1;w1given2 1];
+    BarOmegaDirectional = w2given1+w1given2;
+    fprintf('BarOmega: Davies %.8g; directional %.8g\n', ...
+        BarOmegaDavies,BarOmegaDirectional);
+    fprintf('Maximum map difference: %.3g\n', ...
+        max(abs(OmegaDavies(:)-OmegaDirectional(:))));
+    fprintf('Elapsed time: Davies %.3g s; directional %.3g s\n', ...
+        timeDavies,timeDirectional);
+    disp(OmegaDavies)
+    disp(OmegaDirectional)
 %}
 
 %{
@@ -170,6 +228,7 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
     [OmegaMapSpecific, BarOmegaSpecific, MaxOmegaSpecific, ...
         StdOmegaSpecific, rcMaxSpecific, summarySpecific] = ...
         overlapT(k,v,Pi,Mu,SSpecific,nuSpecific,'NumDirections',16384);
+    % Equal finite df are routed through the Davies calculation.
     [OmegaMapCommon, BarOmegaCommon, MaxOmegaCommon, ...
         StdOmegaCommon, rcMaxCommon, summaryCommon] = ...
         overlapT(k,v,Pi,Mu,SCommon,nuCommon,'NumDirections',16384);
@@ -245,9 +304,21 @@ addParameter(parser,'NumDirections',1024, ...
 addParameter(parser,'RootTolerance',1e-10, ...
     @(x) isnumeric(x) && isscalar(x) && isreal(x) && ...
     isfinite(x) && x > 0);
+addParameter(parser,'NumLaguerreNodes',128, ...
+    @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && ...
+    x >= 8 && x == floor(x));
+addParameter(parser,'DaviesTolerance',1e-8, ...
+    @(x) isnumeric(x) && isscalar(x) && isreal(x) && ...
+    isfinite(x) && x > 0 && x < 1);
+addParameter(parser,'DaviesLimit',1e6, ...
+    @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && ...
+    x >= 1 && x == floor(x));
 parse(parser,varargin{:});
 numDirections = parser.Results.NumDirections;
 rootTol = parser.Results.RootTolerance;
+numLaguerreNodes = parser.Results.NumLaguerreNodes;
+daviesTol = parser.Results.DaviesTolerance;
+daviesLimit = parser.Results.DaviesLimit;
 
 % Preserve the exact Gaussian calculation when every component is normal.
 if all(isinf(nu))
@@ -259,6 +330,8 @@ else
     pairValues = zeros(nPairs,1);
     pairIndex = zeros(nPairs,2);
     counter = 0;
+    laguerreNuCache = zeros(0,1);
+    laguerreRules = cell(0,2);
 
     for i = 1:k-1
         for j = i+1:k
@@ -271,7 +344,24 @@ else
                 pairMap = overlap(2,v,pairPi,pairMu,pairS);
                 wJgivenI = pairMap(1,2);
                 wIgivenJ = pairMap(2,1);
-            else
+            elseif isfinite(nu(i)) && nu(i) == nu(j)
+                % A common finite nu gives a quadratic score event. Condition
+                % on the source component's gamma scale and evaluate the
+                % Gaussian quadratic-form probabilities with Davies' method.
+                ruleIndex = find(laguerreNuCache == nu(i),1);
+                if isempty(ruleIndex)
+                    [laguerreNodes,laguerreWeights] = ...
+                        generalizedLaguerreGammaRule(numLaguerreNodes,nu(i)/2);
+                    laguerreNuCache(end+1,1) = nu(i); %#ok<AGROW>
+                    laguerreRules{end+1,1} = laguerreNodes; %#ok<AGROW>
+                    laguerreRules{end,2} = laguerreWeights;
+                    ruleIndex = numel(laguerreNuCache);
+                end
+                [wJgivenI,wIgivenJ] = commonNuPairDavies( ...
+                    Mu(i,:),S(:,:,i),Pi(i),Mu(j,:),S(:,:,j),Pi(j),nu(i), ...
+                    laguerreRules{ruleIndex,1},laguerreRules{ruleIndex,2}, ...
+                    daviesTol,daviesLimit);
+            else % different degrees of freedom
                 [wJgivenI,wIgivenJ] = aux.overlapPairT( ...
                     Mu(i,:),S(:,:,i),nu(i),Pi(i), ...
                     Mu(j,:),S(:,:,j),nu(j),Pi(j), ...
@@ -294,4 +384,117 @@ end
 summary = struct('BarOmega',BarOmega,'MaxOmega',MaxOmega, ...
     'StdOmega',StdOmega,'rcMax',rcMax);
 end
+
+function [wJgivenI,wIgivenJ] = commonNuPairDavies( ...
+    muI,SI,piI,muJ,SJ,piJ,nu,nodes,weights,daviesTol,daviesLimit)
+% commonNuPairDavies evaluates both directions by gamma-scale quadrature.
+wJgivenI = commonNuDirectionDavies( ...
+    muI,SI,piI,muJ,SJ,piJ,nu,nodes,weights,daviesTol,daviesLimit);
+wIgivenJ = commonNuDirectionDavies( ...
+    muJ,SJ,piJ,muI,SI,piI,nu,nodes,weights,daviesTol,daviesLimit);
+end
+
+function probability = commonNuDirectionDavies( ...
+    muI,SI,piI,muJ,SJ,piJ,nu,nodes,weights,daviesTol,daviesLimit)
+% commonNuDirectionDavies integrates a conditional Gaussian quadratic tail.
+p = numel(muI);
+LI = chol(SI,'lower');
+LJ = chol(SJ,'lower');
+delta = muI-muJ;
+SJdelta = SJ\delta(:);
+B = LI'*(SJ\LI);
+B = (B+B')/2;
+b = LI'*SJdelta;
+e = delta*SJdelta;
+
+logAi = log(piI)-sum(log(diag(LI)));
+logAj = log(piJ)-sum(log(diag(LJ)));
+exponent = (nu+p)/2;
+logRho = (logAi-logAj)/exponent;
+
+% Rescale the score inequality by max(1,rho) to avoid overflow.
+if logRho >= 0
+    aI = exp(-logRho);
+    aJ = 1;
+else
+    aI = 1;
+    aJ = exp(logRho);
+end
+M = aI*eye(p)-aJ*B;
+M = (M+M')/2;
+
+tau = 2*nodes/nu;
+conditionalProbability = zeros(size(tau));
+for m = 1:numel(tau)
+    ell = -aJ*sqrt(tau(m))*b;
+    constant = -tau(m)*(aJ*e+nu*(aJ-aI));
+    conditionalProbability(m) = gaussianQuadraticRightTail( ...
+        M,ell,constant,daviesTol,daviesLimit);
+end
+probability = sum(weights(:).*conditionalProbability(:));
+probability = min(max(probability,0),1);
+end
+
+function probability = gaussianQuadraticRightTail(M,ell,constant,daviesTol,daviesLimit)
+% gaussianQuadraticRightTail computes P(Z'*M*Z+2*ell'*Z+constant > 0).
+M = (M+M')/2;
+[O,D] = eig(M);
+lambda = diag(D);
+eta = O'*ell;
+eigenTolerance = 100*numel(lambda)*eps(max(1,norm(M,'fro')));
+nonzero = abs(lambda) > eigenTolerance;
+sigma = 2*norm(eta(~nonzero));
+
+if ~any(nonzero)
+    if sigma > 0
+        probability = normcdf(constant/sigma);
+    elseif constant > 0
+        probability = 1;
+    elseif constant < 0
+        probability = 0;
+    else
+        probability = 0.5;
+    end
+    return
+end
+
+lambdaNZ = lambda(nonzero);
+etaNZ = eta(nonzero);
+shift = constant-sum((etaNZ.^2)./lambdaNZ);
+degreesOfFreedom = ones(size(lambdaNZ));
+noncentrality = (etaNZ./lambdaNZ).^2;
+[cdfValue,daviesTrace,ifault] = ncx2mixtcdf(-shift,degreesOfFreedom, ...
+    lambdaNZ,noncentrality,'sigma',sigma,'lim',daviesLimit, ...
+    'tol',daviesTol);
+if ifault == 1 || ifault == 3 || ifault == 4 || ~isfinite(cdfValue)
+    error('FSDA:overlapT:DaviesFailure', ...
+        ['ncx2mixtcdf did not return a usable value for a common-nu ', ...
+         'pair (ifault=%d). Increase DaviesLimit or relax ', ...
+         'DaviesTolerance, and inspect ncx2mixtcdf ifault documentation.'], ...
+         ifault);
+elseif ifault == 2
+    error('FSDA:overlapT:DaviesRoundoff', ...
+        ['ncx2mixtcdf reported potentially significant round-off for a ', ...
+         'common-nu pair (ifault=2). Davies trace: %s'], ...
+         mat2str(daviesTrace,4));
+end
+probability = 1-min(max(cdfValue,0),1);
+end
+
+function [nodes,weights] = generalizedLaguerreGammaRule(n,alpha)
+% generalizedLaguerreGammaRule returns normalized nodes and weights for
+% x^(alpha-1)*exp(-x)/Gamma(alpha), using the Golub-Welsch construction.
+index = (0:n-1)';
+jacobi = diag(2*index+alpha);
+if n > 1
+    offIndex = (1:n-1)';
+    offDiagonal = sqrt(offIndex.*(offIndex+alpha-1));
+    jacobi = jacobi+diag(offDiagonal,1)+diag(offDiagonal,-1);
+end
+[eigenvectors,eigenvalues] = eig((jacobi+jacobi')/2);
+[nodes,order] = sort(diag(eigenvalues));
+weights = (eigenvectors(1,order)').^2;
+weights = weights/sum(weights);
+end
+
 %FScategory:CLUS-MixSim
