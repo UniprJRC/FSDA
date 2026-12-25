@@ -235,6 +235,11 @@ function [out]  = MixSimT(k,v,nu,varargin)
 %  mixtures of multivariate data with fixed cluster overlap in FSDA,
 %  Advances in Data Analysis and Classification, Vol. 9, pp. 461-481.
 %
+% Melnykov, V., Riani, M., Perrotta, D. and Torti, F. (2027), Pairwise
+% Overlap in Multivariate Student Mixtures: Deterministic Evaluation,
+% Radial Reductions, and Target Calibration, manuscript submitted for
+% publication. [MRPT]
+%
 % Copyright 2026.
 % Written by FSDA team
 %
