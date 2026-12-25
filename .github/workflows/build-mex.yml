@@ -1,6 +1,6 @@
-# Compiles the mex files of the quickselectFS family for Linux and Windows and
-# checks them. The compiled files are at the bottom of the page of the run
-# ("Artifacts"); nothing is committed to the repository.
+# Compiles all the C files of toolbox/+aux for Linux and Windows and checks them
+# with _automation_tools/buildmexQuickselect.m. The compiled files are at the
+# bottom of the page of the run ("Artifacts"); nothing is committed.
 name: Build mex files
 
 on:
@@ -11,8 +11,8 @@ on:
         default: R2024b
   push:
     paths:
-      - 'toolbox/+aux/quickselect*.c'
-      - '_automation_tools/buildmexQuickselect.m'
+      - 'toolbox/+aux/*.c'
+      - '_automation_tools/*.m'
       - '.github/workflows/build-mex.yml'
 
 permissions:
