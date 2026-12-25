@@ -16,9 +16,9 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %  Mu : component locations. Matrix of size k-by-v. Each row contains the
 %       location of one component.
 %               Data Types - double
-%  S  : scatter or covariance matrices. 3D array of size v-by-v-by-k.
-%       S(:,:,j) is the scatter matrix for a Student-t component and the
-%       covariance matrix for a normal component.
+%  S  : scatter or covariance matrices. Positive-definite 3D array of size
+%       v-by-v-by-k. S(:,:,j) is the scatter matrix for a Student-t
+%       component and the covariance matrix for a normal component.
 %               Data Types - double
 %  nu : degrees of freedom. Positive scalar or vector of length k. A finite
 %       value specifies a Student-t component; Inf specifies a normal
@@ -27,35 +27,42 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %
 %  Optional input arguments:
 %
-%  NumDirections : number of angular directions for pairs containing at
-%       least one finite nu. Integer scalar. Default is 1024. The angular
-%       rule is exact when v=1.
+%  NumDirections : number of angular directions used for pairs with unequal
+%       degrees of freedom or one Student-t and one normal component.
+%       Integer scalar greater than or equal to 8. Default is 1024. The
+%       angular rule is exact when v=1. This option is not used for
+%       normal-normal pairs or equal-finite-nu Student-t pairs.
 %               Example - 'NumDirections', 2048
 %               Data Types - double
-%  RootTolerance : relative tolerance used for radial root isolation.
-%       Scalar. Default is 1e-10.
+%  RootTolerance : positive relative tolerance used to isolate radial score
+%       boundary roots for unequal-nu and mixed Student-t/normal pairs.
+%       Default is 1e-10. This option is not used by the Davies branch.
 %               Example - 'RootTolerance', 1e-8
 %               Data Types - double
 %  NumLaguerreNodes : number of generalized Gauss-Laguerre nodes used for
-%       pairs with equal finite degrees of freedom. Integer scalar. Default
-%       is 128.
+%       equal-finite-nu Student-t pairs. Integer scalar greater than or
+%       equal to 8. Default is 128.
 %               Example - 'NumLaguerreNodes', 256
 %               Data Types - double
 %  DaviesTolerance : tolerance passed to ncx2mixtcdf for each conditional
-%       Gaussian quadratic-form probability. Default is 1e-8.
+%       Gaussian quadratic-form probability in the equal-finite-nu branch.
+%       Must be strictly between 0 and 1. Default is 1e-8.
 %               Example - 'DaviesTolerance', 1e-9
 %               Data Types - double
-%  DaviesLimit : maximum number of integration terms passed to ncx2mixtcdf.
-%       Positive integer scalar. Default is 1e6.
+%  DaviesLimit : maximum number of integration terms passed to ncx2mixtcdf
+%       in the equal-finite-nu branch. Positive integer scalar. Default is
+%       1e6.
 %               Example - 'DaviesLimit', 1e7
 %               Data Types - double
 %
 %  Output:
 %
-%  OmegaMap : map of conditional misclassification probabilities. Matrix. Matrix
-%       of size k-by-k. OmegaMap(i,j) = w_{j|i} is the probability that an
-%       observation from component i is assigned to component j. The
-%       diagonal elements are equal to 1.
+%  OmegaMap : map of pairwise conditional misclassification probabilities.
+%       Matrix of size k-by-k. OmegaMap(i,j) = w_{j|i} is the probability
+%       that an observation from component i is assigned to component j
+%       when i and j are compared. The diagonal elements are equal to 1.
+%       For k>2 these are pairwise comparisons, not full-mixture
+%       classification probabilities.
 %
 %  BarOmega : average overlap. Scalar. Average of the k*(k-1)/2 pairwise
 %       overlaps.
@@ -63,32 +70,68 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 %  MaxOmega : maximum overlap. Scalar. Maximum of
 %       OmegaMap(i,j)+OmegaMap(j,i), for i ~= j.
 %
-%  StdOmega : std overlap. Scalar. Standard deviation of the k*(k-1)/2 pairwise overlaps.
+%  StdOmega : standard deviation of overlap. Scalar. std across the k*(k-1)/2 pairwise overlaps,
+%       using MATLAB's default sample-standard-deviation convention.
 %
 %  rcMax : largest overlap pair. Vector. Column vector of length 2 containing
 %       the indices of the components producing MaxOmega.
 %
-%  summary : summary structure. structure. Structure containing fields
+%  summary : structure with fields BarOmega, MaxOmega, StdOmega, and rcMax,
+%       containing the corresponding scalar summaries and maximizing pair.
 %            summary.BarOmega=average overlap
 %            summary.MaxOmega=max. overlap
 %            summary.StdOmega=std overlap.
-%            summary.rcMax=pair with largest overlap.
 %
 %  More About:
 %
-%  Normal-normal pairs use the exact calculation in overlap. Student-t
-%  pairs with the same finite degrees of freedom use the gamma scale-mixture
-%  representation, generalized Gauss-Laguerre quadrature, and ncx2mixtcdf.
-%  For each direction, the outer integral is over the source component's
-%  gamma scale.
-%  Unequal-nu and mixed Student-t/normal pairs use aux.overlapPairT, which is
-%  exact over directions when v=1 and uses numerical angular integration
-%  when v>=2. The directional calculation is deterministic for fixed inputs;
-%  it does not return an angular integration error estimate.
+%  The pairwise overlap is the sum of the two directional probabilities,
+%  as defined in Eq. (3) of the paper MRPT. OmegaMap(i,j)
+%  stores the probability that component j wins against component i under
+%  the source distribution of i. For more than two components, this is a
+%  pairwise score comparison, not the error probability of the full
+%  K-component classifier.
 %
-%  For a Student-t component with degrees of freedom nu(j), the covariance
-%  matrix is nu(j)/(nu(j)-2)*S(:,:,j) when nu(j)>2. When nu(j)<=2, the
-%  covariance matrix does not exist.
+%  The routine dispatches each pair as follows:
+%    * Normal-normal pairs use overlap, the exact Gaussian calculation.
+%    * Student-t pairs with the same finite degrees of freedom use the
+%      quadratic score comparison in Eq. (11) and scale-mixture integral in
+%      Eq. (12). The conditional Gaussian quadratic form is given in
+%      Eqs. (13) and (14), and its probability is evaluated by ncx2mixtcdf
+%      using Davies' characteristic-function inversion. The outer gamma
+%      integral is approximated by generalized Gauss-Laguerre quadrature
+%      (Eq. (15)).
+%    * Unequal-finite-nu Student-t pairs use the score event in Eq. (17).
+%      Student-t/normal pairs use the mixed score in Eq. (21) and directional
+%      events in Eq. (22). Both use the shared radial-angular representation
+%      in Eq. (25):
+%      radial winning intervals are found by root isolation, their
+%      probabilities are source-CDF increments, and the directional average
+%      is evaluated numerically. Proposition 7 gives the root bound.
+%
+%  The angular rule is exact in one dimension. For v=2 it uses a periodic
+%  trapezoidal rule; for v>=3 it uses a deterministic unscrambled Sobol
+%  direction set. In dimensions above one the result is deterministic for
+%  fixed inputs and NumDirections, but no certified angular error estimate
+%  is returned. RootTolerance controls radial-root isolation; it does not
+%  bound angular integration error. DaviesTolerance and DaviesLimit control
+%  the conditional quadratic-form calculation, while NumLaguerreNodes
+%  controls the outer gamma-scale quadrature. These settings are numerical
+%  controls, not a certified error bound for the final overlap.
+%  All option values are validated on entry, even if a selected pairwise
+%  method does not use a particular option.
+%
+%  The paper MRPT also gives exact CDF reductions for special configurations,
+%  including equal-prior common-scatter Student-t pairs and concentric,
+%  proportional-scatter pairs. This routine does not detect these cases as
+%  separate branches: equal finite degrees of freedom still use Davies,
+%  and unequal degrees of freedom or mixed Student-t/normal pairs still use
+%  the radial-angular method. Normal-normal pairs remain on the exact
+%  overlap branch.
+%
+%  For a Student-t component with degrees of freedom nu(j), S(:,:,j) is a
+%  scatter matrix; its covariance is nu(j)/(nu(j)-2)*S(:,:,j) when nu(j)>2.
+%  When nu(j)<=2, the covariance does not exist. For a normal component,
+%  S(:,:,j) is its covariance matrix.
 %
 % See also: overlap, ncx2mixtcdf, aux.overlapPairT, MixSimT, MixSim
 %
@@ -116,6 +159,11 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 % Riani, M., Cerioli, A., Perrotta, D. and Torti, F. (2015), Simulating
 % mixtures of multivariate data with fixed cluster overlap in FSDA,
 % Advances in Data Analysis and Classification, Vol. 9, pp. 461-481.
+%
+% Melnykov, V., Riani, M., Perrotta, D. and Torti, F. (2027), Pairwise
+% Overlap in Multivariate Student Mixtures: Deterministic Evaluation,
+% Radial Reductions, and Target Calibration, manuscript submitted for
+% publication. [MRPT]
 %
 % Required Toolboxes: Statistics and Machine Learning Toolbox
 %
@@ -319,12 +367,13 @@ if ~isnumeric(v) || ~isscalar(v) || ~isreal(v) || ...
     error('FSDA:overlapT:WrongV', ...
         'v must be a positive integer scalar.');
 end
+v = double(v);
 if ~isnumeric(Pi) || ~isvector(Pi) || numel(Pi) ~= k || ...
         ~isreal(Pi) || any(~isfinite(Pi(:))) || any(Pi(:) <= 0)
     error('FSDA:overlapT:WrongPi', ...
         'Pi must be a positive finite vector with k elements.');
 end
-Pi = Pi(:);
+Pi = double(Pi(:));
 if abs(sum(Pi)-1) > 1e-10
     error('FSDA:overlapT:WrongPi', ...
         'The elements of Pi must sum to 1.');
@@ -334,17 +383,37 @@ if ~isnumeric(Mu) || ~isreal(Mu) || ~isequal(size(Mu),[k v]) || ...
     error('FSDA:overlapT:WrongMu', ...
         'Mu must be a finite real k-by-v matrix.');
 end
+Mu = double(Mu);
 if ~isnumeric(S) || ~isreal(S) || ndims(S) > 3 || ...
         size(S,1) ~= v || size(S,2) ~= v || size(S,3) ~= k || ...
         any(~isfinite(S(:)))
     error('FSDA:overlapT:WrongS', ...
         'S must be a finite real v-by-v-by-k array.');
 end
+S = double(S);
+for component = 1:k
+    Scomponent = S(:,:,component);
+    symmetryTolerance = 100*eps*max(norm(Scomponent,'fro'),realmin);
+    if norm(Scomponent-Scomponent','fro') > symmetryTolerance
+        error('FSDA:overlapT:WrongS', ...
+            'S(:,:, %d) must be symmetric.',component);
+    end
+    % Remove only round-off-level asymmetry before the Cholesky check and
+    % before passing the matrix to overlap or the radial calculation.
+    Scomponent = (Scomponent+Scomponent')/2;
+    [~,cholFlag] = chol(Scomponent,'lower');
+    if cholFlag ~= 0
+        error('FSDA:overlapT:WrongS', ...
+            'S(:,:, %d) must be positive definite.',component);
+    end
+    S(:,:,component) = Scomponent;
+end
 if ~isnumeric(nu) || ~isreal(nu) || isempty(nu) || ...
-        ~(isscalar(nu) || numel(nu) == k)
+        ~(isscalar(nu) || (isvector(nu) && numel(nu) == k))
     error('FSDA:overlapT:WrongNu', ...
         'nu must be a positive scalar or a vector of length k.');
 end
+nu = double(nu);
 if isscalar(nu)
     nu = repmat(nu,k,1);
 else
@@ -434,7 +503,9 @@ if ~isnumeric(daviesLimit) || ~isscalar(daviesLimit) || ...
         'DaviesLimit must be a positive integer scalar.');
 end
 
-% Preserve the exact Gaussian calculation when every component is normal.
+% If all components are normal, preserve overlap's exact Gaussian route.
+% Its directional probability is the Gaussian comparison in
+% Eq. (28) in the paper MRPT.
 if all(isinf(nu))
     [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax] = ...
         overlap(k,v,Pi,Mu,S);
@@ -451,6 +522,8 @@ else
         for j = i+1:k
             if isinf(nu(i)) && isinf(nu(j))
                 % Keep normal-normal pairs exact, including in mixed mixtures.
+                % Rescaling these two priors does not change their score
+                % boundary and gives overlap the required pairwise mixture.
                 pairPi = Pi([i j]);
                 pairPi = pairPi/sum(pairPi);
                 pairMu = Mu([i j],:);
@@ -459,9 +532,11 @@ else
                 wJgivenI = pairMap(1,2);
                 wIgivenJ = pairMap(2,1);
             elseif isfinite(nu(i)) && nu(i) == nu(j)
-                % A common finite nu gives a quadratic score event. Condition
-                % on the source component's gamma scale and evaluate the
-                % Gaussian quadratic-form probabilities with Davies' method.
+                % For equal finite nu, Eq. (11) gives a quadratic score
+                % event. This branch conditions on the source gamma scale
+                % (Eq. (12)) and evaluates the conditional Gaussian
+                % quadratic-form probability in Eq. (14) by
+                % Davies' method. NumDirections is not used in this branch.
                 ruleIndex = find(laguerreNuCache == nu(i),1);
                 if isempty(ruleIndex)
                     [laguerreNodes,laguerreWeights] = ...
@@ -475,7 +550,12 @@ else
                     Mu(i,:),S(:,:,i),Pi(i),Mu(j,:),S(:,:,j),Pi(j),nu(i), ...
                     laguerreRules{ruleIndex,1},laguerreRules{ruleIndex,2}, ...
                     daviesTol,daviesLimit);
-            else % different degrees of freedom
+            else % unequal finite nu or one finite nu and one Inf
+                % These unequal-df and mixed-family pairs use the shared
+                % radial-angular method, Eq. (25). Their score comparisons
+                % are in Eq. (17) for unequal finite df and Eqs. (21)--(22)
+                % for mixed pairs. Radial roots are isolated as described in
+                % Proposition 7.
                 [wJgivenI,wIgivenJ] = aux.overlapPairT( ...
                     Mu(i,:),S(:,:,i),nu(i),Pi(i), ...
                     Mu(j,:),S(:,:,j),nu(j),Pi(j), ...
@@ -485,6 +565,8 @@ else
             OmegaMap(i,j) = wJgivenI;
             OmegaMap(j,i) = wIgivenJ;
             counter = counter+1;
+            % An unordered pair contributes omega_ij = w_{j|i}+w_{i|j},
+            % exactly as defined in Eq. (3).
             pairValues(counter) = wJgivenI+wIgivenJ;
             pairIndex(counter,:) = [i j];
         end
@@ -495,6 +577,8 @@ else
     StdOmega = std(pairValues);
     rcMax = pairIndex(indexMax,:)';
 end
+% BarOmega, MaxOmega, and StdOmega summarize the pairwise quantities from
+% Eq. (3); StdOmega uses MATLAB's sample convention.
 summary = struct('BarOmega',BarOmega,'MaxOmega',MaxOmega, ...
     'StdOmega',StdOmega,'rcMax',rcMax);
 end
@@ -502,6 +586,8 @@ end
 function [wJgivenI,wIgivenJ] = commonNuPairDavies( ...
     muI,SI,piI,muJ,SJ,piJ,nu,nodes,weights,daviesTol,daviesLimit)
 % commonNuPairDavies evaluates both directions by gamma-scale quadrature.
+% The pairwise score event, scale-mixture integral, and quadrature are in
+% Eqs. (11), (12), and (15), respectively.
 wJgivenI = commonNuDirectionDavies( ...
     muI,SI,piI,muJ,SJ,piJ,nu,nodes,weights,daviesTol,daviesLimit);
 wIgivenJ = commonNuDirectionDavies( ...
@@ -511,6 +597,9 @@ end
 function probability = commonNuDirectionDavies( ...
     muI,SI,piI,muJ,SJ,piJ,nu,nodes,weights,daviesTol,daviesLimit)
 % commonNuDirectionDavies integrates a conditional Gaussian quadratic tail.
+% The matrix, linear term, and constant correspond to the quadratic-form
+% parameters in Eqs. (13) and (14); coefficients are scaled together to
+% avoid overflow without changing the event.
 p = numel(muI);
 LI = chol(SI,'lower');
 LJ = chol(SJ,'lower');
@@ -545,12 +634,18 @@ for m = 1:numel(tau)
     conditionalProbability(m) = gaussianQuadraticRightTail( ...
         M,ell,constant,daviesTol,daviesLimit);
 end
+% The weighted sum is the generalized Gauss-Laguerre approximation in
+% Eq. (15) for this source direction.
 probability = sum(weights(:).*conditionalProbability(:));
 probability = min(max(probability,0),1);
 end
 
 function probability = gaussianQuadraticRightTail(M,ell,constant,daviesTol,daviesLimit)
 % gaussianQuadraticRightTail computes P(Z'*M*Z+2*ell'*Z+constant > 0).
+% This is the conditional event in Eq. (14).
+% Diagonalization writes it as a weighted noncentral-chi-square sum plus an
+% independent normal term for numerically zero eigenvalues; ncx2mixtcdf
+% evaluates the resulting generalized Gaussian quadratic-form tail.
 M = (M+M')/2;
 [O,D] = eig(M);
 lambda = diag(D);
@@ -598,6 +693,7 @@ end
 function [nodes,weights] = generalizedLaguerreGammaRule(n,alpha)
 % generalizedLaguerreGammaRule returns normalized nodes and weights for
 % x^(alpha-1)*exp(-x)/Gamma(alpha), using the Golub-Welsch construction.
+% Here alpha=nu/2 and the rule approximates Eq. (15).
 index = (0:n-1)';
 jacobi = diag(2*index+alpha);
 if n > 1

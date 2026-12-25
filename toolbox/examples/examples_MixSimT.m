@@ -9,11 +9,13 @@
 % Student t component with nu>2, its covariance matrix is nu/(nu-2) times
 % the scatter matrix.
 %
-% For pairs containing a finite-nu component, overlapT uses deterministic
-% angular integration when the dimension is at least two. Increase
-% NumDirections to assess the effect of angular refinement.
+% Normal-normal pairs are computed by overlap. Equal finite-nu Student-t
+% pairs use the scale-mixture calculation with Davies inversion and
+% generalized Gauss-Laguerre quadrature. Unequal-nu and mixed Student-t/
+% normal pairs use deterministic radial-angular integration. Increase
+% NumDirections to assess angular refinement for the latter pairs.
 %
-% See also: MixSimT, overlapT, overlapPairT
+% See also: MixSimT, overlapT, aux.overlapPairT
 %
 % Copyright 2026.
 % Written by FSDA team
@@ -122,7 +124,7 @@ sgtitle(sprintf(['Mixed t/normal mixture; n=%d plus %d outliers; ' ...
 
 %% Compare t_5 and normal mixtures at the same target maximum overlap
 clearvars; close all;
-rng(25,'twister')
+rng(1125,'twister')
 
 out5 = MixSimT(3,2,5,'MaxOmega',0.15);
 n = 500;
@@ -131,10 +133,129 @@ spmplot(X5,'group',idLabel5,'dispopt','box')
 sgtitle(sprintf(['t_5 mixture; n=%d; target MaxOmega=0.15; ' ...
     'achieved=%.3f'],n,out5.MaxOmega))
 
-rng(25,'twister')
+rng(1125,'twister')
 out6 = MixSimT(3,2,Inf,'MaxOmega',0.15);
 [X6,~,idLabel6] = simdataset(n,out6.Pi,out6.Mu,out6.S,'nu',out6.Nu);
 figure
 spmplot(X6,'group',idLabel6,'dispopt','box')
 sgtitle(sprintf(['Normal mixture; n=%d; target MaxOmega=0.15; ' ...
     'achieved=%.3f'],n,out6.MaxOmega))
+
+%% Calibrate to an average overlap target only
+% When only BarOmega is supplied, MixSimT calibrates the average pairwise
+% overlap and reports the resulting maximum overlap as an additional summary.
+clearvars; close all;
+rng(26,'twister')
+
+out7 = MixSimT(4,2,[4 7 Inf 12],'BarOmega',0.10, ...
+    'PiLow',0.10,'NumDirections',2048);
+
+disp('Requested and achieved average overlap')
+disp([0.10 out7.BarOmega])
+disp('Achieved maximum and standard deviation of pairwise overlap')
+disp([out7.MaxOmega out7.StdOmega])
+disp('Calibration summary')
+disp(out7.Calibration)
+
+n = 600;
+[X7,~,idLabel7] = simdataset(n,out7.Pi,out7.Mu,out7.S,'nu',out7.Nu);
+spmplot(X7,'group',idLabel7,'dispopt','box')
+sgtitle(sprintf(['Average-overlap target; n=%d; nu=[4 7 Inf 12]; ' ...
+    'target BarOmega=0.10; achieved BarOmega=%.3f; MaxOmega=%.3f'], ...
+    n,out7.BarOmega,out7.MaxOmega))
+
+%% Generate and plot a five-component mixture in three dimensions
+% The degree-of-freedom vector assigns a different tail weight to each
+% component; Inf denotes the Gaussian component.
+clearvars; close all;
+rng(27,'twister')
+
+nu8 = [4 6 9 15 Inf];
+out8 = MixSimT(5,3,nu8,'MaxOmega',0.20, ...
+    'NumDirections',2048,'resN',20);
+
+disp('Mixing proportions and component degrees of freedom')
+disp([out8.Pi(:) out8.Nu(:)])
+disp('Conditional misclassification probability map')
+disp(out8.OmegaMap)
+disp('Average, maximum and standard deviation of pairwise overlap')
+disp([out8.BarOmega out8.MaxOmega out8.StdOmega])
+disp('Components attaining the maximum overlap')
+disp(out8.rcMax')
+disp('Calibration status (zero means the requested target was met)')
+disp(out8.fail)
+
+n = 750;
+[X8,~,idLabel8] = simdataset(n,out8.Pi,out8.Mu,out8.S,'nu',out8.Nu);
+spmplot(X8,'group',idLabel8,'dispopt','box')
+sgtitle(sprintf(['Five-component mixture in three dimensions; n=%d; ' ...
+    'nu=[4 6 9 15 Inf]; target MaxOmega=0.20; achieved=%.3f'], ...
+    n,out8.MaxOmega))
+
+%% Compare Davies and directional overlap calculations for equal finite df
+% overlapT selects the Davies scale-mixture calculation for this pair.
+% The auxiliary directional calculation provides an independent numerical
+% check at the specified number of directions.
+clearvars; close all;
+
+k = 2;
+v = 2;
+Pi = [0.40 0.60];
+Mu = [-1.0 0.0; 1.25 0.9];
+S = zeros(v,v,k);
+S(:,:,1) = [1.00 0.35; 0.35 0.80];
+S(:,:,2) = [0.75 -0.18; -0.18 1.25];
+nu = [7 7];
+
+[OmegaDavies,BarDavies] = overlapT(k,v,Pi,Mu,S,nu, ...
+    'NumLaguerreNodes',128,'DaviesTolerance',1e-8);
+
+[w2given1,w1given2] = aux.overlapPairT( ...
+    Mu(1,:),S(:,:,1),nu(1),Pi(1), ...
+    Mu(2,:),S(:,:,2),nu(2),Pi(2), ...
+    'NumDirections',16384,'RootTolerance',1e-10);
+OmegaDirectional = [1 w2given1; w1given2 1];
+BarDirectional = w2given1 + w1given2;
+
+fprintf('BarOmega from Davies (128 nodes): %.9f\n',BarDavies)
+fprintf('BarOmega from directional integration (16384 directions): %.9f\n', ...
+    BarDirectional)
+fprintf('Maximum difference between the two overlap maps: %.3g\n', ...
+    max(abs(OmegaDavies(:)-OmegaDirectional(:))))
+disp('Davies overlap map')
+disp(OmegaDavies)
+disp('Directional overlap map')
+disp(OmegaDirectional)
+
+%% Assess angular refinement for a high-dimensional mixed pair
+% A finite-nu component paired with a normal component uses the directional
+% calculation. Compare two direction counts while keeping the mixture fixed.
+clearvars; close all;
+
+k = 2;
+v = 10;
+Pi = [0.45 0.55];
+Mu = [zeros(1,v); 1.5*ones(1,v)/sqrt(v)];
+S = zeros(v,v,k);
+S(:,:,1) = diag(linspace(0.7,1.3,v));
+S(:,:,2) = diag(linspace(1.3,0.7,v));
+nu = [5 Inf];
+
+directionCounts = [1024 4096];
+OmegaByDirections = cell(numel(directionCounts),1);
+BarByDirections = zeros(numel(directionCounts),1);
+for r = 1:numel(directionCounts)
+    [OmegaByDirections{r},BarByDirections(r)] = overlapT( ...
+        k,v,Pi,Mu,S,nu,'NumDirections',directionCounts(r), ...
+        'RootTolerance',1e-10);
+end
+
+fprintf('BarOmega with %d directions: %.9f\n', ...
+    directionCounts(1),BarByDirections(1))
+fprintf('BarOmega with %d directions: %.9f\n', ...
+    directionCounts(2),BarByDirections(2))
+fprintf('Maximum map change: %.3g\n', ...
+    max(abs(OmegaByDirections{1}(:)-OmegaByDirections{2}(:))))
+disp('Overlap map with the finer directional rule')
+disp(OmegaByDirections{2})
+
