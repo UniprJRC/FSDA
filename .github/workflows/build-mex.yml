@@ -1,0 +1,44 @@
+# Compiles the mex files of the quickselectFS family for Linux and Windows and
+# checks them. The compiled files are at the bottom of the page of the run
+# ("Artifacts"); nothing is committed to the repository.
+name: Build mex files
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: MATLAB release (mex files usually run in later releases, not in earlier ones)
+        default: R2024b
+  push:
+    paths:
+      - 'toolbox/+aux/quickselect*.c'
+      - '_automation_tools/buildmexQuickselect.m'
+      - '.github/workflows/build-mex.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  mex:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            ext: mexa64
+          - os: windows-2022     # it has Visual Studio 2022
+            ext: mexw64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ inputs.release || 'R2024b' }}
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('_automation_tools'); buildmexQuickselect('mexout')
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quickselect-${{ matrix.ext }}
+          path: mexout/*.${{ matrix.ext }}
+          if-no-files-found: error
