@@ -1,17 +1,21 @@
 function buildmexQuickselect(outdir)
-%buildmexQuickselect compiles and checks toolbox/+aux/quickselect*mex.c on this computer.
+%buildmexQuickselect compiles and checks all the C files of toolbox/+aux on this computer.
 %
 %   buildmexQuickselect           writes the mex files in toolbox/+aux
 %   buildmexQuickselect(outdir)   writes them in outdir/+aux and copies them in outdir
 %
 % It stops with an error if a file does not compile or gives a wrong result.
+% The files of the quickselectFS family are checked by the function checkmex below.
+% Another file, say newmex.c, is checked by check_newmex.m, if it is in the folder
+% of this function: it must stop with an error if aux.newmex gives a wrong result.
+% Without it the file is only compiled, and "NOT CHECKED" is printed.
 % Used by .github/workflows/build-mex.yml; it also runs on a Mac.
 
 src = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'toolbox', '+aux');
 if nargin < 1, dest = src; else, dest = fullfile(outdir, '+aux'); end
 if ~exist(dest, 'dir'), mkdir(dest); end
 
-files = dir(fullfile(src, 'quickselect*mex.c'));
+files = dir(fullfile(src, '*.c'));
 if isempty(files), error('No source file in %s', src); end
 clear mex %#ok<CLMEX>
 for i = 1:numel(files)
@@ -23,9 +27,16 @@ for i = 1:numel(files)
     [~, name] = fileparts(files(i).name);
     file = fullfile(dest, [name '.' mexext]);
     if ~exist(file, 'file'), error('%s was not created.', file); end
-    checkmex(name);
+    result = 'compiled and checked';
+    if strncmp(name, 'quickselectFS', 13)
+        checkmex(name);
+    elseif exist(['check_' name], 'file')
+        feval(['check_' name]);
+    else
+        result = 'compiled, NOT CHECKED';
+    end
     if nargin > 0, copyfile(file, outdir); end
-    fprintf('%-28s compiled and checked: %s\n', name, file);
+    fprintf('%-28s %s\n', name, result);
 end
 end
 
