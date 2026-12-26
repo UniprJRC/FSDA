@@ -47,13 +47,6 @@ tmp=split(FSDAroot,fsep);
 realFSDAroot=join(tmp(1:end-1,1), fsep);
 
 
-%% Publish contents file in the root inside subfolder html
-% This instruction is necessary in order to display subfolder examples in
-% Mathworks web site
-publish('Contents.m');
-
-
-
 %% Create toolbox project file
 
 % Create our desired toolbox options 
