@@ -53,7 +53,8 @@ function releaseToGithubTask(context, opts)
 %  - if TestLocally is true (default), builds the package of HEAD on this
 %    computer as GitHub does (buildLocalMLTBX) and stops if the build fails
 %    or if the package contains a folder or a file that createMLTBX
-%    excludes.
+%    excludes. This test package is written to a temporary folder and
+%    deleted: only localRelease leaves a package in toolbox/bin.
 % e.g. buildtool releaseToGithub(Version="1.1.22",Comment="do not use just a test")
 %      buildtool releaseToGithub(Version="1.1.22",Comment="test",TestLocally=false)
 arguments
@@ -84,7 +85,14 @@ if opts.TestLocally
     buildFolder = fullfile(repoRoot, "toolbox", "utilities_help", "build");
     addpath(buildFolder)
     cleanup = onCleanup(@() rmpath(buildFolder));
-    mltbxFile = buildLocalMLTBX(Ref="HEAD", Version=opts.Version, RepoRoot=repoRoot);
+    % This package is only a check: build it in a temporary folder, which
+    % is deleted at the end of the task, so that nothing is left in
+    % toolbox/bin (use buildtool localRelease to keep a local package)
+    testFolder = tempname;
+    mkdir(testFolder)
+    cleanupTest = onCleanup(@() rmdir(testFolder, 's'));
+    mltbxFile = buildLocalMLTBX(Ref="HEAD", Version=opts.Version, ...
+        RepoRoot=repoRoot, OutputFolder=testFolder);
     iCheckExclusions(mltbxFile)
 end
 
