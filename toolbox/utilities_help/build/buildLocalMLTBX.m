@@ -75,7 +75,7 @@ else
     outputFolder = char(opts.OutputFolder);
 end
 
-sha = runGit(repoRoot, "rev-parse --verify " + opts.Ref + "^{commit}");
+sha = runGit(repoRoot, "rev-parse --verify " + quoted(opts.Ref + "^{commit}"));
 fprintf('Building FSDA.mltbx %s from commit %s (%s)\n', opts.Version, sha, opts.Ref);
 
 % Report what will NOT be packaged, so that differences from the working
