@@ -10,9 +10,9 @@ function tuna(varargin)
 %   3. Compares versions and, if the user has installed the latest version
 %    simply shows a message in the "Command Window". On the other hand,
 %   if the user has not installed the latest version notifies with a dialog
-%   and a message, and with a message in the Command Window.
+%   and a message in the Command Window.
 %   If no input argument is given tuna is applied to FSDA
-%   and checks whether the user has installed the latest version of FSDA,
+%   and checks whether the user has installed the latest version of FSDA.
 %
 %  Required input arguments:
 %
@@ -24,7 +24,7 @@ function tuna(varargin)
 %                       The name of the toolbox which appears in the first
 %                       column of the table which is
 %                       queried using matlab.addons.installedAddons.
-%                       if this positional argument is not specified or if
+%                       If this positional argument is not specified or if
 %                       it is empty we use 'FSDA'
 %                       Example - 'PIVlab'
 %                       Data Types - char or string scalar or empty.
@@ -32,7 +32,7 @@ function tuna(varargin)
 %       gitHubOwner:   Owner of the GitHub repo. character vector or string.
 %                      GitHub username or organization name that owns the
 %                      repository. For example in the case of the web address
-%                      https://github.com/uniprJRC/FSDA the fitHubOwner is
+%                      https://github.com/uniprJRC/FSDA the gitHubOwner is
 %                      'uniprJRC'
 %                       Example - 'Shrediquette'
 %                       Data Types - char or string scalar or empty.
@@ -189,15 +189,15 @@ end
 % Compare versions
 if isUpdateAvailable(installedVersion{1}, latestVersion)
 
-    Extra=['or click on the uninstall link below\n'....
-        '\n'....
-        '\n'....
-        '\n'....
+    Extra=['or click on the uninstall link below\n'...
+        '\n'...
+        '\n'...
+        '\n'...
         '\n'];
 
     msg = sprintf(['A new version of "%s" is available!\n\n' ...
         'Installed: %s\nLatest: %s\n\n' ...
-        'Remove current version from Add-Ons|Manage Add Ons\n' ...
+        'Remove current version from Add-Ons|Manage Add-Ons\n' ...
         'before installing the new version\n' ...
         Extra ...
         'To install the new version from the HOME tab\n' ...
