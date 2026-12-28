@@ -49,7 +49,7 @@ for i = 1:2000
     n = ceil(200*rand); D = randn(n,1); kini = ceil(n*rand);
     if mod(i,2), D = round(2*D); end           % ties
     D0 = D + 0;                                % copy, to check that D is not changed
-    if strcmp(name, 'quickselectFSmex')
+    if any(strcmp(name, {'quickselectFSmex','quickselectFSfastmex'}))
         k = ceil(n*rand); s = sort(D);
         [a, Dr] = f(D, k);
         ok = a == s(k) && f(D, k, kini) == a && Dr(k) == a && isequal(sort(Dr), s);
