@@ -1,5 +1,5 @@
 # Compiles all the C files of toolbox/+aux for Linux and Windows and checks them
-# with _automation_tools/buildmexQuickselect.m. The compiled files are at the
+# with _automation_tools/buildmexQuickselect.m. The compiled files, are at the
 # bottom of the page of the run ("Artifacts"); nothing is committed.
 name: Build mex files
 
