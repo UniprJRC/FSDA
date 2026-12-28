@@ -109,6 +109,7 @@ void
     double pivotW;
     double buffer;
     double Le;
+    double last = INFINITY;
     
     // Compute sum of weights for tolerance calculation
     double sumW = 0.0;
@@ -152,6 +153,15 @@ void
         //The internal loop is like in quickselectFS %%  
         while ( position != k )
         {
+            // Ordered data: if the last scan discarded too little, move another element in k
+            if (right-left > 0.875*last)
+            {
+                // + 2: as in quickselectFS.m, where positions start from 1
+                int j = left + (int)((right-left+1.0)*fmod(0.618034*((double)left+right+2.0), 1.0));
+                buffer = D[j]; D[j] = D[k]; D[k] = buffer;
+                buffer = W[j]; W[j] = W[k]; W[k] = buffer;
+            }
+            last = right-left;
             
             pivotD   = D[k];
             D[k]     = D[right];
@@ -165,25 +175,19 @@ void
             
             for (int i = left; i <= right; i++)
             {
-                if(D[i]<pivotD)
-                {
-                    buffer = D[i];
-                    D[i]   = D[position];
-                    D[position] = buffer;
-                    
-                    buffer = W[i];
-                    W[i]   = W[position];
-                    W[position] = buffer;
-                    
-                    position=position+1;
-                }
+                int smaller = D[i]<pivotD;
+                
+                buffer = D[i];          // always, also when D[i] is not smaller
+                D[i]   = D[position];
+                D[position] = buffer;
+                
+                buffer = W[i];
+                W[i]   = W[position];
+                W[position] = buffer;
+                
+                position=position+smaller;
             }
-            
-            D[right]    = D[position];
-            D[position] = pivotD;
-            
-            W[right]    = W[position];
-            W[position] = pivotW;
+            // The last step, i=right, has put the pivot in D[position]
             
             if  (position < k)
             {

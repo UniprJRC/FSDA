@@ -140,6 +140,7 @@ void
     double buffer;
     bool bufferBool;
     double Le;
+    double last = INFINITY;
     
     // Compute sum of weights for tolerance calculation
     double sumW = 0.0;
@@ -183,6 +184,16 @@ void
         //The internal loop is like in quickselectFS %%  
         while ( position != k )
         {
+            // Ordered data: if the last scan discarded too little, move another element in k
+            if (right-left > 0.875*last)
+            {
+                // + 2: as in quickselectFS.m, where positions start from 1
+                int j = left + (int)((right-left+1.0)*fmod(0.618034*((double)left+right+2.0), 1.0));
+                buffer = D[j]; D[j] = D[k]; D[k] = buffer;
+                buffer = W[j]; W[j] = W[k]; W[k] = buffer;
+                bufferBool = sWb[j]; sWb[j] = sWb[k]; sWb[k] = bufferBool;
+            }
+            last = right-left;
             
             pivotD   = D[k];
             D[k]     = D[right];
@@ -203,39 +214,23 @@ void
             
             for (int i = left; i <= right; i++)
             {
-                if(D[i]<pivotD)
-                {
-                    buffer = D[i];
-                    D[i]   = D[position];
-                    D[position] = buffer;
-                    
-                    buffer = W[i];
-                    W[i]   = W[position];
-                    W[position] = buffer;
-                    
-                    // Swap sWb if signs are different
-                    if (sWb[i] != sWb[position])
-                    {
-                        sWb[i] = !sWb[i];
-                        sWb[position] = !sWb[position];
-                    }
-                    
-                    position=position+1;
-                }
+                int smaller = D[i]<pivotD;
+                
+                buffer = D[i];          // always, also when D[i] is not smaller
+                D[i]   = D[position];
+                D[position] = buffer;
+                
+                buffer = W[i];
+                W[i]   = W[position];
+                W[position] = buffer;
+                
+                bufferBool = sWb[i];    // sign of the weight
+                sWb[i]     = sWb[position];
+                sWb[position] = bufferBool;
+                
+                position=position+smaller;
             }
-            
-            D[right]    = D[position];
-            D[position] = pivotD;
-            
-            W[right]    = W[position];
-            W[position] = pivotW;
-            
-            // Swap sWb if signs are different
-            if (sWb[right] != sWb[position])
-            {
-                sWb[right] = !sWb[right];
-                sWb[position] = !sWb[position];
-            }
+            // The last step, i=right, has put the pivot in D[position]
             
             if  (position < k)
             {

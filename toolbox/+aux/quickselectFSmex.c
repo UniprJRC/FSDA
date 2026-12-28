@@ -1,4 +1,5 @@
 #include "mex.h"
+#include <math.h>
 
 /*
  * quickselectFSmex: k-th order statistic of Y (C mex version of quickselectFS).
@@ -24,6 +25,10 @@
  *
  * REMARK: for speed, the inputs are not checked (see quickselectFS.m for a
  * MATLAB version with the same interface).
+ *
+ * REMARK: all the elements are exchanged during the scan, to avoid an 'if' that
+ * the processor cannot predict. If a scan discards too little (sorted or nearly
+ * sorted data), another element is moved into position k before the next scan.
  *
  * Output:
  *   kE        - k-th order statistic, the element of Y larger than exactly
@@ -52,6 +57,7 @@ void
     int position=-1;
     double pivot;
     double buffer;
+    double last=INFINITY;
     double Ak;
     int i;
     
@@ -94,6 +100,15 @@ void
     
     while ( position != k )
     {
+        // Ordered data: if the last scan discarded too little, move another element in k
+        if (right-left > 0.875*last)
+        {
+            // + 2: the same element of quickselectFS.m, where positions start from 1
+            i = left + (int)((right-left+1.0)*fmod(0.618034*((double)left+right+2.0), 1.0));
+            buffer=A[i]; A[i]=A[k]; A[k]=buffer;
+        }
+        last=right-left;
+        
         pivot=A[k];
         A[k]=A[right];
         A[right]=pivot;
@@ -102,18 +117,13 @@ void
         
         for (i = left; i <= right; i++)
         {         
-            if(A[i]<pivot)
-            {      
-                buffer=A[i];
-                A[i]=A[position];
-                A[position]=buffer;
-                
-                position=position+1;
-            }
+            buffer=A[i];          // always, also when A[i] is not smaller
+            A[i]=A[position];
+            A[position]=buffer;
+            
+            position=position+(buffer<pivot);
         }
-        
-        A[right]=A[position];
-        A[position]=pivot;
+        // The last step, i=right, has put the pivot in A[position]
         
         if  (position < k)
         {
