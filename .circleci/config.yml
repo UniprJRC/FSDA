@@ -50,6 +50,22 @@ jobs:
             Financial_Toolbox
             Text_Analytics_Toolbox
             Econometrics_Toolbox
+
+      - run:
+          name: Monitor CPU and RAM usage
+          background: true
+          command: |
+            while true
+            do
+                echo "================================"
+                date
+                free -m
+                echo "Top memory consuming processes"
+                ps -eo pid,comm,%cpu,%mem,rss --sort=-rss | sed -n '1,16p'
+                echo "================================"
+                sleep 30
+            done
+
       - matlab/run-command:  # previously `matlab -batch ...`
           command: "run ./toolbox/runAllMyTestsFS.m"
           no-output-timeout: 30m
