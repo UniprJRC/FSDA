@@ -1,21 +1,35 @@
-# Standalone experiment for a temporary branch. No changes to the main runner.
 version: 2.1
 orbs:
   matlab: mathworks/matlab@1
 
 jobs:
-  fmvol-filtered:
+  testing:
+    parameters:
+      q:
+        type: string
+        default: regression
     machine:
       image: ubuntu-2404:current
     resource_class: medium
     environment:
-      CATEGORY_TO_TEST: FMvol
-      FSDA_PROFILE_MODE: filtered
+      CATEGORY_TO_TEST: << parameters.q >>
     steps:
       - checkout
       - run:
           name: Install yfinance
           command: python -m pip install yfinance
+      - matlab/install:
+          release: R2026a
+          products: >-
+            Parallel_Computing_Toolbox
+            Statistics_and_Machine_Learning_Toolbox
+            Econometrics_Toolbox
+            Mapping_Toolbox
+            Bioinformatics_Toolbox
+            Optimization_Toolbox
+            Financial_Toolbox
+            Text_Analytics_Toolbox
+      # Temporary VM monitoring for the first full matrix runs.
       - run:
           name: Monitor VM memory
           background: true
@@ -28,60 +42,30 @@ jobs:
               grep '^oom_kill ' /proc/vmstat || true
               cat /proc/pressure/memory 2>/dev/null || true
               ps -eo pid,comm,%cpu,%mem,rss --sort=-rss | sed -n '1,16p'
-              sleep 10
+              sleep 30
             done
-      - matlab/install:
-          release: R2026a
-          products: >-
-            Optimization_Toolbox
-            Statistics_and_Machine_Learning_Toolbox
-            Bioinformatics_Toolbox
-            Parallel_Computing_Toolbox
-            Mapping_Toolbox
-            Financial_Toolbox
-            Text_Analytics_Toolbox
-            Econometrics_Toolbox
       - matlab/run-command:
           command: >-
-            addpath(fullfile(pwd,'toolbox'));
-            fprintf('Runner: %s\n',which('runAllMyTestsFS_profile'));
-            runAllMyTestsFS_profile('FMvol','ParseAll',false,'Coverage',true);
+            cd('toolbox');
+            assert(~isempty(getenv('CATEGORY_TO_TEST')), 'Missing CATEGORY_TO_TEST');
+            runAllMyTestsFS();
           no-output-timeout: 30m
-
-      # Pipeline 2979 ran the profile from the repository root.
-      # Also accept a later move of both diagnostic files to toolbox/.
-      - run:
-          name: Collect FMvol measurements and reports
-          when: always
-          command: |
-            mkdir -p fmvol-output/junit
-            for src in tests-FMvol toolbox/tests-FMvol
-            do
-              if [ -f "$src/memory/memory-FMvol-parseAll0-coverage1-perf0.csv" ]; then
-                echo "Collecting results from $src"
-                cp "$src/memory/memory-FMvol-parseAll0-coverage1-perf0.csv" fmvol-output/
-                if [ -s "$src/coverage-FMvol-report.xml" ]; then
-                  cp "$src/coverage-FMvol-report.xml" fmvol-output/
-                fi
-                if [ -s "$src/test-FMvol-report/test-FMvol-report.xml" ]; then
-                  cp "$src/test-FMvol-report/test-FMvol-report.xml" fmvol-output/junit/
-                fi
-                break
-              fi
-            done
-            find fmvol-output -type f -print | tee fmvol-output/paths.txt
       - store_test_results:
-          path: fmvol-output/junit
+          path: toolbox/tests-<< parameters.q >>/test-<< parameters.q >>-report
       - store_artifacts:
-          path: fmvol-output
-          destination: fmvol-filtered
+          path: toolbox/tests-<< parameters.q >>/coverage-<< parameters.q >>-report.xml
+          destination: coverage-<< parameters.q >>-report.xml
       - run:
-          name: Check that the run produced the expected files
+          name: Check both XML reports
           command: |
-            grep -q ',after_run,' fmvol-output/memory-FMvol-parseAll0-coverage1-perf0.csv
-            test -s fmvol-output/junit/test-FMvol-report.xml
-            test -s fmvol-output/coverage-FMvol-report.xml
+            q="$CATEGORY_TO_TEST"
+            test -s "toolbox/tests-$q/test-$q-report/test-$q-report.xml"
+            test -s "toolbox/tests-$q/coverage-$q-report.xml"
+
 workflows:
-  check-fmvol:
+  fsdatoolbox:
     jobs:
-      - fmvol-filtered
+      - testing:
+          matrix:
+            parameters:
+              q: [regression, regressionTS, regressionLTSts, regressionEXT, graphics, multivariate, multivariate-clustering, regression-clustering, mixsim, utilities, tclustMULT, tclustMULTgpcm, FMvol, Probability-Distribution]
