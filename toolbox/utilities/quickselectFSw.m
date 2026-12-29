@@ -1,4 +1,4 @@
-function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniindex,ties)
+function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniindex,ties,wirth,fast)
 % quickselectFSw finds the 100*p-th weighted order statistic for $0<p<1$
 %
 %<a href="matlab: docsearchFS('quickselectFSw')">Link to the help function</a>
@@ -11,7 +11,9 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 % $\sum_{i=1}^{k^{*}_{p} - 1} w_{i} - \sum_{i=k^{*}_{p}+1}^{n} w_{i}$.
 % The linear algorithm used for the computation extends quickselectFS.
 % REMARK: we also provide the mex counterpart, quickselectFSwmex, with the
-% same interface; see the last example to understand how it works. 
+% same interface; see the last example to understand how it works. The two
+% use different scans, and either of two valid solutions may be returned:
+% see 'Choices made in this function' in the section More About.
 %
 %  Required input arguments:
 %
@@ -70,9 +72,11 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %      to the pivot are moved one at a time, and the time can grow
 %      quadratically when many elements of D are equal. The function does
 %      not detect ties: the user has to set the option. As a rule of thumb,
-%      it is useful from n of about 10^5 if D has very few distinct values,
-%      and from about 10^6 if D contains rounded data. Without ties the
-%      mex gives the same outputs as with ties=false, in the same time.
+%      it is useful from n of some thousands if D has few distinct values
+%      (say, less than 100), and from n of about 10^5 if D contains data
+%      rounded to two decimals. Without ties kD, kW and kstar are the same as
+%      with ties=false, but the elements of the optional output on the two
+%      sides of kstar can be in a different order, and the default is faster.
 %      The other options have the same role as with ties=false:
 %      - nsort: when numel(D) <= nsort, sort is used, whatever ties is.
 %      - nmex: the mex is used when numel(D) >= nmex. Otherwise, or if the
@@ -86,6 +90,40 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %      - kD can change only if the weight up to an element is exactly 100*p
 %        per cent of the total: that element and the next one then both
 %        satisfy the definition of weighted order statistic.
+%      Example - true
+%      Data Types - logical
+%
+%  wirth: selection of Wirth. Boolean. If true, the weighted order statistic
+%      is found with the mex function quickselectFSwWirthmex, where the
+%      selection of Wirth (1976) takes the place of quickselectFS. The
+%      default is false. The scheme is the same: the pivot is the element
+%      in position k, the weights are checked when k is in place, and the
+%      new k is guessed from the weights. The selection of Wirth scans the
+%      data from the two ends and stops on the elements equal to the pivot:
+%      ties do not slow it down. Without ties it can be faster or slower than
+%      the default, depending on the computer, on numel(D) and on the data.
+%      If wirth is true, ties is ignored.
+%      The other options, and what happens if the mex file is not available
+%      (sort), are as for ties. With wirth=true kW and kstar can refer to
+%      another of the elements equal to kD, and kD can change only if the
+%      weight up to an element is exactly 100*p per cent of the total, as
+%      explained for ties. Also without ties, the elements of the optional
+%      output on the two sides of kstar can be in a different order.
+%      Example - true
+%      Data Types - logical
+%
+%  fast: pivot from a sample. Boolean. If true, the mex function
+%      quickselectFSwfastmex is used: in windows with more than 400 elements
+%      the pivot is a weighted quantile of a small sample, in place of the
+%      element in position k. This is the idea of Floyd and Rivest (1975),
+%      extended to weights; see also Rauh and Arce (2012). It is faster on
+%      large unsorted arrays and is not slowed down by ties. It is another
+%      algorithm, not quickselectFSw, and it is available only as mex: fast is
+%      ignored when the mex is not used (see nmex and nsort) or is not
+%      available. If fast is true, ties and wirth are ignored. The
+%      solution is equally valid: kW and kstar can refer to another of the
+%      elements equal to kD, and kD can change only if two values satisfy
+%      the definition, as explained for ties. Default is false.
 %      Example - true
 %      Data Types - logical
 %
@@ -114,6 +152,26 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %         down the algorithm.
 %
 % More About:
+%
+%   Choices made in this function:
+%   - The scan. The mex uses the scan of quickselectFS, which exchanges all the
+%     elements without an 'if' and is faster. The interpreted code keeps the
+%     scan with the 'if' of the first version: here the rows of D are exchanged,
+%     and in our tests on two computers the scan without 'if' was slower in most
+%     cases when interpreted by MATLAB.
+%   - Two valid solutions. If the weight up to an element is exactly 100*p per
+%     cent of the total, that element and the next one both satisfy the
+%     definition of weighted order statistic, and either of them may be
+%     returned. The interpreted code and the mex can return different ones, and
+%     their reordered arrays can be different.
+%   - Nearly sorted data. The mex has the protection described in REMARK 3 of
+%     quickselectFS. The interpreted code does not have it, and its time can
+%     grow quadratically with n on nearly sorted data.
+%   - Simplicity. Longer versions, which check the weights after each scan and
+%     collect the repeated values, were faster as mex and often also when
+%     interpreted. They were left out in the name of simplicity, in the spirit
+%     of Azzini, Perrotta and Torti (2023). Options ties, wirth and fast are available, as mex, when
+%     the time is critical.
 %
 %   quickselectFSw builds on quickselectFS, the algorithm used to find
 %   order statistics. Data and weights are collapsed to a single vector
@@ -151,6 +209,15 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %
 %   Gurwitz, C. (1990), Weighted median algorithms for L1 approximation,
 %   "BIT Numerical Mathematics", Vol. 30, pp. 301-310.
+%
+%   Floyd, R.W. and Rivest, R.L. (1975), Expected time bounds for selection,
+%   "Communications of the ACM", Vol. 18, No. 3, pp. 165-172.
+%
+%   Rauh, A. and Arce, G.R. (2012), Optimal pivot selection in fast weighted
+%   median search, "IEEE Transactions on Signal Processing", Vol. 60, No. 8.
+%
+%   Wirth, N. (1976), "Algorithms + Data Structures = Programs",
+%   Prentice-Hall.
 %
 %   Azzini, I., Perrotta, D. and Torti, F. (2023), ﻿A practically efficient
 %   fixed-pivot selection algorithm and its extensible MATLAB suite,
@@ -480,12 +547,14 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %}
 
 %{
-    %% quickselectFSw with tied data: option ties.
+    %% quickselectFSw with tied data: options ties and wirth.
     % With few distinct values many elements of D are equal, and the default
     % algorithm, which moves them one at a time, becomes slow. With
-    % ties=true all of them are moved together (or sort is used, if the mex
-    % quickselectFSw3waysmex is not available). The two solutions are the same, but
-    % kW and kstar can refer to different elements among those equal to kD.
+    % ties=true all of them are moved together, and with wirth=true they do
+    % not slow down the selection (sort is used, if the mex
+    % files quickselectFSw3waysmex and quickselectFSwWirthmex are not
+    % available). The solutions are the same, but kW and kstar can refer to
+    % different elements among those equal to kD.
     n = 50000;
     D = ceil(5*rand(n,1));          % 5 distinct values
     W = rand(n,1);
@@ -493,8 +562,11 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
     t0 = toc(t0);
     t1 = tic; [kD1, kW1, kstar1] = quickselectFSw(D,W,0.3,0,0,[],true);
     t1 = toc(t1);
+    t2 = tic; [kD2, kW2, kstar2] = quickselectFSw(D,W,0.3,0,0,[],false,true);
+    t2 = toc(t2);
     fprintf('default   : kD = %d, kstar = %d, %.5f seconds\n', kD0, kstar0, t0);
     fprintf('ties=true : kD = %d, kstar = %d, %.5f seconds\n', kD1, kstar1, t1);
+    fprintf('wirth=true: kD = %d, kstar = %d, %.5f seconds\n', kD2, kstar2, t2);
 %}
 
 %% Beginning of code
@@ -512,26 +584,42 @@ end
 if nargin<4, nmex  = 0; end
 if nargin<5, nsort = 0; end
 if nargin<6, kiniindex = []; end
-if nargin<7 || isempty(ties), ties = false; end
 
-% Tied data (option ties): three-way mex or, if it cannot be used, sort.
-persistent mex3OK
-if ties && n > nsort
-    if isempty(mex3OK)
-        mex3OK = ~isempty(which('aux.quickselectFSw3waysmex'));
-    end
-    if mex3OK && n >= nmex && isa(D,'double') && isa(W,'double')
-        if nargout < 4
-            [kD, kW, kstar] = aux.quickselectFSw3waysmex(D,W,p,0,kiniindex);
-        else
-            [kD, kW, kstar, D, W] = aux.quickselectFSw3waysmex(D,W,p,0,kiniindex);
-            D = [D(:) , W(:)];
-            D(1:kstar-1,:) = sortrows(D(1:kstar-1,:));
-            varargout{1} = D;
+% Options ties, wirth and fast: three-way mex, mex with the selection of
+% Wirth, mex with the pivot from a sample. If the mex cannot be used: sort for
+% ties and wirth, the default for fast. A call without these options only pays
+% for the check of nargin: the rest, with its persistent variables, is in the
+% function chosen_option at the end of the file.
+if nargin > 6
+    if nargin < 8, wirth = false; end
+    if nargin < 9, fast  = false; end
+    [opt, optOK] = chosen_option(ties, wirth, fast);  % opt: 0 none, 1 ties, 2 wirth, 3 fast
+    if opt > 0 && n > nsort
+        if optOK && n >= nmex && isa(D,'double') && isa(W,'double')
+            if nargout < 4
+                if opt == 2
+                    [kD, kW, kstar] = aux.quickselectFSwWirthmex(D,W,p,0,kiniindex);
+                elseif opt == 3
+                    [kD, kW, kstar] = aux.quickselectFSwfastmex(D,W,p,0,kiniindex);
+                else
+                    [kD, kW, kstar] = aux.quickselectFSw3waysmex(D,W,p,0,kiniindex);
+                end
+            else
+                if opt == 2
+                    [kD, kW, kstar, D, W] = aux.quickselectFSwWirthmex(D,W,p,0,kiniindex);
+                elseif opt == 3
+                    [kD, kW, kstar, D, W] = aux.quickselectFSwfastmex(D,W,p,0,kiniindex);
+                else
+                    [kD, kW, kstar, D, W] = aux.quickselectFSw3waysmex(D,W,p,0,kiniindex);
+                end
+                D = [D(:) , W(:)];
+                D(1:kstar-1,:) = sortrows(D(1:kstar-1,:));
+                varargout{1} = D;
+            end
+            return
         end
-        return
+        if opt < 3, nsort = Inf; end     % the next block is executed
     end
-    nsort = Inf;     % the next block is executed
 end
 
 % Small samples: sort.
@@ -595,6 +683,8 @@ BleichOverton = true;
 while BleichOverton
     
     %% The internal loop is like in quickselectFS %%  
+    % Here the scan keeps the 'if': without it, as in quickselectFS and in the
+    % mex, the interpreted code of the exchanges in D is often slower.
     while (position~=k)
         
         pivot      = D(k,:);
@@ -687,6 +777,26 @@ end
 if nargout == 4
     D(1:kstar-1,:)  = sortrows(D(1:kstar-1,:));
     varargout{1} = D;
+end
+
+% -------------------------------------------------------------------------
+function [opt, optOK] = chosen_option(ties, wirth, fast)
+% option asked for (0 none, 1 ties, 2 wirth, 3 fast) and whether its mex exists.
+% The mex files are searched only once per MATLAB session. It is called only if
+% the options are given, so that the other calls do not pay for it.
+persistent mex3OK mexWOK mexFOK
+if isempty(mex3OK)
+    mex3OK = ~isempty(which('aux.quickselectFSw3waysmex'));
+    mexWOK = ~isempty(which('aux.quickselectFSwWirthmex'));
+    mexFOK = ~isempty(which('aux.quickselectFSwfastmex'));
+end
+opt = 0; optOK = false;
+if ~isempty(fast) && fast
+    opt = 3; optOK = mexFOK;
+elseif ~isempty(wirth) && wirth
+    opt = 2; optOK = mexWOK;
+elseif ~isempty(ties) && ties
+    opt = 1; optOK = mex3OK;
 end
 
 %FScategory:UTIGEN
