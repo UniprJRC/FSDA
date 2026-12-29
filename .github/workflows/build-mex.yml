@@ -1,25 +1,49 @@
-# Compiles all the C files of toolbox/+aux for Linux and Windows and checks them
-# with _automation_tools/buildmexQuickselect.m. The compiled files, are at the
-# bottom of the page of the run ("Artifacts"); nothing is committed.
+# Compiles the C files of toolbox/+aux, and DfM.C of toolbox/utilities_stat/private, for Linux, Windows
+# and Mac (Intel and Apple silicon), with _automation_tools/buildmexQuickselect.m.
+# Only the C files that are new or modified in the push are compiled. To compile all of them, change
+# this file (a comment is enough) and write [all] in the commit message.
+# The compiled files are at the bottom of the page of the run ("Artifacts"); nothing is committed.
 name: Build mex files
 
 on:
   workflow_dispatch:
-    inputs:
-      release:
-        description: MATLAB release (mex files usually run in later releases, not in earlier ones)
-        default: R2024b
   push:
     paths:
       - 'toolbox/+aux/*.c'
-      - '_automation_tools/*.m'
+      - 'toolbox/utilities_stat/private/DfM.C'
       - '.github/workflows/build-mex.yml'
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Find the files to compile
+    runs-on: ubuntu-24.04
+    outputs:
+      files: ${{ steps.find.outputs.files }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: find
+        env:
+          BEFORE: ${{ github.event.before }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          sources=(':(glob)toolbox/+aux/*.c' 'toolbox/utilities_stat/private/DfM.C')
+          if [[ "$EVENT" != push || "$MESSAGE" == *'[all]'* ]] || ! git fetch --quiet --depth=1 origin "$BEFORE"; then
+            files=$(git ls-files -- "${sources[@]}")
+          else
+            files=$(git diff --name-only --no-renames --diff-filter=d "$BEFORE" HEAD -- "${sources[@]}")
+          fi
+          files=$(echo $files)
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "To compile: ${files:-nothing}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   mex:
+    needs: changes
+    if: needs.changes.outputs.files != ''
     strategy:
       fail-fast: false
       matrix:
@@ -28,17 +52,23 @@ jobs:
             ext: mexa64
           - os: windows-2022     # it has Visual Studio 2022
             ext: mexw64
+          - os: macos-15-intel   # Mac with Intel processor
+            ext: mexmaci64
+          - os: macos-15         # Mac with Apple silicon
+            ext: mexmaca64
     runs-on: ${{ matrix.os }}
+    env:
+      MEX_FILES: ${{ needs.changes.outputs.files }}
     steps:
       - uses: actions/checkout@v7
       - uses: matlab-actions/setup-matlab@v3
         with:
-          release: ${{ inputs.release || 'R2024b' }}
+          release: R2024b
       - uses: matlab-actions/run-command@v3
         with:
-          command: addpath('_automation_tools'); buildmexQuickselect('mexout')
+          command: addpath('_automation_tools'); buildmexQuickselect('mexout', strsplit(getenv('MEX_FILES')))
       - uses: actions/upload-artifact@v7
         with:
-          name: quickselect-${{ matrix.ext }}
+          name: mex-${{ matrix.ext }}
           path: mexout/*.${{ matrix.ext }}
           if-no-files-found: error
