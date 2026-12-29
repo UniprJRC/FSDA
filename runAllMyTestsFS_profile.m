@@ -35,16 +35,21 @@ ensureFolder(traceDir)
 logFile = fullfile(traceDir,['memory-' cat2test '-' label '.csv']);
 trace = FSDAMemoryPlugin(logFile);
 fprintf('FSDA category=%s mode=%s\n',cat2test,label)
-trace.mark('entry')
+trace.mark('entry');
 startFSDA()
 cd(root)
-trace.mark('path_ready')
+% Verify the plugin from the actual execution directory before parsing.
+% In root, the current folder can mask a missing search-path entry.
+enterTestFolder(root,testDir)
+trace.mark('plugin_path_ok');
+cd(root)
+trace.mark('path_ready');
 included = {'graphics','regression','multivariate','clustering', ...
     'combinatorial','examples','utilities','utilities_stat','utilities_help'};
 folders = findDir(root,'InclDir',included,'ExclDir',{'privateFS','datasets'});
-trace.mark('folders_ready')
+trace.mark('folders_ready');
 catalog = buildCatalog(folders);
-trace.mark('catalog_ready')
+trace.mark('catalog_ready');
 mask = categoryMask(catalog,cat2test);
 files = catalog(mask,:);
 if isempty(files)
@@ -55,8 +60,9 @@ filePaths = fullfile(files(:,9),files(:,1));
 % Keep parsing output and the last example text out of the runner workspace.
 generated = generateScripts(catalog,mask,options.ParseAll,testDir,trace);
 clear catalog files mask folders
-cd(testDir)
-trace.mark('generator_returned')
+% Re-establish the path after FSDA's documentation helpers have run.
+enterTestFolder(root,testDir)
+trace.mark('generator_returned');
 lastwarn('')
 suite = testsuite(sort(generated));
 msg = lastwarn;
@@ -68,13 +74,13 @@ if isempty(suite)
 end
 fprintf('Generated %d scripts, discovered %d test elements.\n', ...
     numel(generated),numel(suite))
-trace.mark('suite_ready')
+trace.mark('suite_ready');
 if options.Performance
     import matlab.perftest.TimeExperiment
     experiment = TimeExperiment.limitingSamplingError('NumWarmups',1, ...
         'MaxSamples',4,'RelativeMarginOfError',0.08,'ConfidenceLevel',0.97);
     run(experiment,suite);
-    trace.mark('performance_finished')
+    trace.mark('performance_finished');
     return
 end
 reportDir = fullfile(testDir,['test-' cat2test '-report']);
@@ -83,20 +89,35 @@ runner = matlab.unittest.TestRunner.withTextOutput();
 junit = fullfile(reportDir,['test-' cat2test '-report.xml']);
 runner.addPlugin(matlab.unittest.plugins.XMLPlugin.producingJUnitFormat(junit));
 runner.addPlugin(trace);
-trace.mark('before_coverage_setup')
+trace.mark('before_coverage_setup');
 if options.Coverage
     xml = fullfile(testDir,['coverage-' cat2test '-report.xml']);
     fmt = matlab.unittest.plugins.codecoverage.CoberturaFormat(xml);
     runner.addPlugin(matlab.unittest.plugins.CodeCoveragePlugin.forFile( ...
         filePaths,'Producing',fmt));
 end
-trace.mark('before_run')
+trace.mark('before_run');
 results = runner.run(suite);
-trace.mark('after_run')
+trace.mark('after_run');
 fprintf('Passed=%d, failed=%d, incomplete=%d\n',sum([results.Passed]), ...
     sum([results.Failed]),sum([results.Incomplete]))
 % The runner has completed JUnit and any requested coverage report by now.
 assertSuccess(results)
+end
+
+function enterTestFolder(root,testDir)
+% Use the absolute location of this runner and its companion class.
+% Add it before leaving root so the class stays visible during cd.
+addpath(root,'-begin')
+cd(testDir)
+expected = fullfile(root,'FSDAMemoryPlugin.m');
+actual = which('FSDAMemoryPlugin');
+if ~strcmp(actual,expected)
+    error('FSDA:profile:PluginPath', ...
+        'In %s, expected %s but which returned "%s". Check for missing or duplicate class files.', ...
+        pwd,expected,actual)
+end
+fprintf('[FSDA-PATH] folder=%s plugin=%s\n',pwd,actual);
 end
 
 function startFSDA()
@@ -160,14 +181,16 @@ if ~parseAll
     catalog = files;
 end
 fprintf('Passing %d rows to publishFSallFiles.\n',size(catalog,1))
-trace.mark('before_publish')
+rssBeforePublish = trace.mark('before_publish');
 state = warning;
 reset = onCleanup(@() warning(state));
 warning('off','all')
 [problems,out] = publishFSallFiles(catalog,'evalCode',false, ...
     'write2file',false,'ErrWrngSeeAlso',false,'msg',false);
 clear reset
-trace.mark('after_publish')
+trace.mark('after_publish','',rssBeforePublish);
+rawInfo = whos('out');
+fprintf('OUT before selection: %.2f MiB (%d rows)\n',rawInfo.bytes/2^20,size(out,1))
 if ~isempty(problems)
     disp(problems)
 end
@@ -179,7 +202,7 @@ if parseAll
 end
 info = whos('out');
 fprintf('Selected OUT workspace size: %.2f MiB\n',info.bytes/2^20)
-trace.mark('selected_output')
+trace.mark('selected_output');
 generated = cell(1,0);
 for k = 1:size(files,1)
     [~,base] = fileparts(files{k,1});
@@ -207,7 +230,7 @@ end
 if isempty(generated)
     error('FSDA:profile:NoExamples','No runnable examples were generated.')
 end
-trace.mark('scripts_written')
+trace.mark('scripts_written');
 end
 
 function writeExample(filename,code)
