@@ -1,6 +1,6 @@
 # Compiles the C files that are new or modified in the push, for Linux. How: see build-mex.yml.
 # To compile all of them for Linux only, change this file (a comment is enough) and write [all] in
-# the commit message.
+# the commit message..
 name: Mex Linux
 
 on:
