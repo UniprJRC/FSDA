@@ -72,7 +72,7 @@ function [kE , varargout] = quickselectFS(A,k,kiniindex,nmex,nsort)
 % References:
 %
 % Azzini, I., Perrotta, D. and Torti, F. (2023), ﻿A practically efficient
-% fixed-pivot selection algorithm and its extensible MATLAB suite,
+% fixed-pivot selection algorithm and its extensible MATLAB suite, rev2,
 % "arXiv, stat.ME, eprint 2302.05705"
 %
 % Riani, M., Perrotta, D. and Cerioli, A. (2015), The Forward Search for
