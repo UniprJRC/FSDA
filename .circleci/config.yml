@@ -4,17 +4,13 @@ orbs:
   matlab: mathworks/matlab@1
 
 jobs:
-  fmvol-profile:
-    parameters:
-      mode:
-        type: enum
-        enum: [baseline, filtered, filtered_no_coverage]
+  fmvol-filtered:
     machine:
       image: ubuntu-2404:current
-    resource_class: large
+    resource_class: medium
     environment:
       CATEGORY_TO_TEST: FMvol
-      FSDA_PROFILE_MODE: << parameters.mode >>
+      FSDA_PROFILE_MODE: filtered
     steps:
       - checkout
       - run:
@@ -48,28 +44,44 @@ jobs:
       - matlab/run-command:
           command: >-
             addpath(fullfile(pwd,'toolbox'));
-            mode = getenv('FSDA_PROFILE_MODE');
-            runAllMyTestsFS_profile('FMvol','ParseAll',strcmp(mode,'baseline'),'Coverage',~strcmp(mode,'filtered_no_coverage'));
+            fprintf('Runner: %s\n',which('runAllMyTestsFS_profile'));
+            runAllMyTestsFS_profile('FMvol','ParseAll',false,'Coverage',true);
           no-output-timeout: 30m
-      - store_test_results:
-          path: toolbox/tests-FMvol/test-FMvol-report
-      - store_artifacts:
-          path: toolbox/tests-FMvol/memory
-          destination: memory
-      - when:
-          condition:
-            not:
-              equal: [filtered_no_coverage, << parameters.mode >>]
-          steps:
-            - store_artifacts:
-                path: toolbox/tests-FMvol/coverage-FMvol-report.xml
-                destination: coverage-FMvol-report.xml
 
+      # Pipeline 2979 ran the profile from the repository root.
+      # Also accept a later move of both diagnostic files to toolbox/.
+      - run:
+          name: Collect FMvol measurements and reports
+          when: always
+          command: |
+            mkdir -p fmvol-output/junit
+            for src in tests-FMvol toolbox/tests-FMvol
+            do
+              if [ -f "$src/memory/memory-FMvol-parseAll0-coverage1-perf0.csv" ]; then
+                echo "Collecting results from $src"
+                cp "$src/memory/memory-FMvol-parseAll0-coverage1-perf0.csv" fmvol-output/
+                if [ -s "$src/coverage-FMvol-report.xml" ]; then
+                  cp "$src/coverage-FMvol-report.xml" fmvol-output/
+                fi
+                if [ -s "$src/test-FMvol-report/test-FMvol-report.xml" ]; then
+                  cp "$src/test-FMvol-report/test-FMvol-report.xml" fmvol-output/junit/
+                fi
+                break
+              fi
+            done
+            find fmvol-output -type f -print | tee fmvol-output/paths.txt
+      - store_test_results:
+          path: fmvol-output/junit
+      - store_artifacts:
+          path: fmvol-output
+          destination: fmvol-filtered
+      - run:
+          name: Check that the run produced the expected files
+          command: |
+            grep -q ',after_run,' fmvol-output/memory-FMvol-parseAll0-coverage1-perf0.csv
+            test -s fmvol-output/junit/test-FMvol-report.xml
+            test -s fmvol-output/coverage-FMvol-report.xml
 workflows:
-  compare-fmvol:
+  check-fmvol:
     jobs:
-      - fmvol-profile:
-          name: fmvol-<< matrix.mode >>
-          matrix:
-            parameters:
-              mode: [baseline, filtered, filtered_no_coverage]
+      - fmvol-filtered
