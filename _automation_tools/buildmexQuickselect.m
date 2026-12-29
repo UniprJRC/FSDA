@@ -1,32 +1,46 @@
-function buildmexQuickselect(outdir)
-%buildmexQuickselect compiles and checks all the C files of toolbox/+aux on this computer.
+function buildmexQuickselect(outdir, files)
+%buildmexQuickselect compiles C files of FSDA on this computer, and checks those of quickselectFS.
 %
-%   buildmexQuickselect           writes the mex files in toolbox/+aux
-%   buildmexQuickselect(outdir)   writes them in outdir/+aux and copies them in outdir
+%   buildmexQuickselect                 all the C files, compiled next to their sources
+%   buildmexQuickselect(outdir)         all the C files, compiled in outdir
+%   buildmexQuickselect(outdir, files)  only these: a cell of paths from the main folder of FSDA,
+%                                       for example {'toolbox/+aux/quickselectFSmex.c'}
 %
+% "All the C files" are those of toolbox/+aux, and DfM.C of toolbox/utilities_stat/private.
 % It stops with an error if a file does not compile or gives a wrong result.
 % The files of the quickselectFS family are checked by the function checkmex below.
 % Another file, say newmex.c, is checked by check_newmex.m, if it is in the folder
-% of this function: it must stop with an error if aux.newmex gives a wrong result.
+% of this function: it must stop with an error if the mex gives a wrong result.
 % Without it the file is only compiled, and "NOT CHECKED" is printed.
 % Used by .github/workflows/build-mex.yml; it also runs on a Mac.
 
-src = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'toolbox', '+aux');
-if nargin < 1, dest = src; else, dest = fullfile(outdir, '+aux'); end
-if ~exist(dest, 'dir'), mkdir(dest); end
+root = fileparts(fileparts(mfilename('fullpath')));
+if nargin < 2
+    d = dir(fullfile(root, 'toolbox', '+aux', '*.c'));
+    files = [strcat('toolbox/+aux/', {d.name}), {'toolbox/utilities_stat/private/DfM.C'}];
+end
+if nargin > 0 && ~exist(outdir, 'dir'), mkdir(outdir); end
 
-files = dir(fullfile(src, '*.c'));
-if isempty(files), error('No source file in %s', src); end
+tmp = tempname; mkdir(tmp);
 clear mex %#ok<CLMEX>
 for i = 1:numel(files)
-    mex('-outdir', dest, fullfile(src, files(i).name));
-end
-addpath(fileparts(dest)); rehash
-
-for i = 1:numel(files)
-    [~, name] = fileparts(files(i).name);
+    [folder, name] = fileparts(files{i});
+    src = fullfile(root, files{i});
+    inaux = strcmp(folder, 'toolbox/+aux');
+    if nargin < 1,  dest = fileparts(src);
+    elseif inaux,   dest = fullfile(outdir, '+aux');     % so that it can be called as aux.name
+    else,           dest = outdir;
+    end
+    if ~exist(dest, 'dir'), mkdir(dest); end
+    if ~strcmp(src(end-1:end), '.c')                     % .C would be taken as C++ by some compilers
+        copyfile(src, fullfile(tmp, [name '.c'])); src = fullfile(tmp, [name '.c']);
+    end
+    mex('-outdir', dest, src);
     file = fullfile(dest, [name '.' mexext]);
     if ~exist(file, 'file'), error('%s was not created.', file); end
+    if inaux, addpath(fileparts(dest)); end
+    rehash
+
     result = 'compiled and checked';
     if strncmp(name, 'quickselectFS', 13)
         checkmex(name);
@@ -35,9 +49,10 @@ for i = 1:numel(files)
     else
         result = 'compiled, NOT CHECKED';
     end
-    if nargin > 0, copyfile(file, outdir); end
+    if nargin > 0 && inaux, copyfile(file, outdir); end
     fprintf('%-28s %s\n', name, result);
 end
+rmdir(tmp, 's');
 end
 
 % -------------------------------------------------------------------------
