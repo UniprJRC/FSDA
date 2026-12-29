@@ -1,0 +1,22 @@
+# Compiles the C files that are new or modified in the push, for Mac Intel. How: see build-mex.yml.
+# To compile all of them for Mac Intel only, change this file (a comment is enough) and write [all] in
+# the commit message.
+name: Mex Mac Intel
+
+on:
+  push:
+    paths:
+      - 'toolbox/+aux/*.c'
+      - 'toolbox/utilities_stat/private/DfM.C'
+      - '.github/workflows/build-mex-mac-intel.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Mac Intel
+    uses: ./.github/workflows/build-mex.yml
+    with:
+      os: macos-15-intel
+      ext: mexmaci64

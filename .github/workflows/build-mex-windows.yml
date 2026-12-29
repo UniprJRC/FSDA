@@ -1,0 +1,22 @@
+# Compiles the C files that are new or modified in the push, for Windows. How: see build-mex.yml.
+# To compile all of them for Windows only, change this file (a comment is enough) and write [all] in
+# the commit message.
+name: Mex Windows
+
+on:
+  push:
+    paths:
+      - 'toolbox/+aux/*.c'
+      - 'toolbox/utilities_stat/private/DfM.C'
+      - '.github/workflows/build-mex-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows
+    uses: ./.github/workflows/build-mex.yml
+    with:
+      os: windows-2022
+      ext: mexw64

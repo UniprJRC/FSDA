@@ -1,17 +1,22 @@
-# Compiles the C files of toolbox/+aux, and DfM.C of toolbox/utilities_stat/private, for Linux, Windows
-# and Mac (Intel and Apple silicon), with _automation_tools/buildmexQuickselect.m.
-# Only the C files that are new or modified in the push are compiled. To compile all of them, change
-# this file (a comment is enough) and write [all] in the commit message.
+# Common part of the four actions build-mex-linux.yml, build-mex-windows.yml, build-mex-mac-intel.yml and
+# build-mex-mac-silicon.yml, which call it. It never starts by itself.
+# Compiles the C files of toolbox/+aux, and DfM.C of toolbox/utilities_stat/private, on one system, with
+# _automation_tools/buildmexQuickselect.m. Only the C files that are new or modified in the push are
+# compiled, or all of them if the commit message contains [all].
 # The compiled files are at the bottom of the page of the run ("Artifacts"); nothing is committed.
-name: Build mex files
+name: Build mex files (common part)
 
 on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'toolbox/+aux/*.c'
-      - 'toolbox/utilities_stat/private/DfM.C'
-      - '.github/workflows/build-mex.yml'
+  workflow_call:
+    inputs:
+      os:
+        description: GitHub computer
+        required: true
+        type: string
+      ext:
+        description: Extension of the mex files on that computer
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -42,21 +47,10 @@ jobs:
           echo "To compile: ${files:-nothing}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   mex:
+    name: Compile
     needs: changes
     if: needs.changes.outputs.files != ''
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            ext: mexa64
-          - os: windows-2022     # it has Visual Studio 2022
-            ext: mexw64
-          - os: macos-15-intel   # Mac with Intel processor
-            ext: mexmaci64
-          - os: macos-15         # Mac with Apple silicon
-            ext: mexmaca64
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.os }}
     env:
       MEX_FILES: ${{ needs.changes.outputs.files }}
     steps:
@@ -69,6 +63,6 @@ jobs:
           command: addpath('_automation_tools'); buildmexQuickselect('mexout', strsplit(getenv('MEX_FILES')))
       - uses: actions/upload-artifact@v7
         with:
-          name: mex-${{ matrix.ext }}
-          path: mexout/*.${{ matrix.ext }}
+          name: mex-${{ inputs.ext }}
+          path: mexout/*.${{ inputs.ext }}
           if-no-files-found: error
