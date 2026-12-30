@@ -10,7 +10,7 @@ jobs:
         default: regression
     machine:
       image: ubuntu-2404:current
-    resource_class: medium
+    resource_class: large
     environment:
       CATEGORY_TO_TEST: << parameters.q >>
     steps:
