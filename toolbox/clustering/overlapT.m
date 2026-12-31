@@ -160,6 +160,11 @@ function [OmegaMap, BarOmega, MaxOmega, StdOmega, rcMax, summary] = overlapT(k, 
 % mixtures of multivariate data with fixed cluster overlap in FSDA,
 % Advances in Data Analysis and Classification, Vol. 9, pp. 461-481.
 %
+% Melnykov, V., Wang, Y., Melnykov, Y., Torti, F., Perrotta, D. 
+% and Riani, M. (2024), On Simulating Skewed and Cluster-Weighted Data for
+% Studying Performance of Clustering Algorithms, Journal of Computational
+% and Graphical Statistics, 33(1), 303–309.
+%
 % Melnykov, V., Riani, M., Perrotta, D. and Torti, F. (2027), Pairwise
 % Overlap in Multivariate Student Mixtures: Deterministic Evaluation,
 % Radial Reductions, and Target Calibration, manuscript submitted for
