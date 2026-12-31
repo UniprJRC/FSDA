@@ -37,8 +37,9 @@ function out=publishFS(file,varargin)
 %             full path. You must specify the full path as a string, for
 %             example 'C:\PublishedOutput'.
 %             The default value, '', specifies the (FSDA root)\helpfiles\FSDAweb
-%             path.
-%             Remark - outputDir must be a valid path.
+%             path. If the default folder does not exist, it is created
+%             (on Linux, macOS and Windows). If any other folder is
+%             specified and it does not exist, an error is thrown.
 %             Example - 'outputDir','C:'
 %             Data Types - string
 %
@@ -49,7 +50,8 @@ function out=publishFS(file,varargin)
 %             the full path as a string, for example
 %             'C:\PublishedOutput'.
 %             The default value, '', specifies the
-%             "(FSDA root)\helpfiles\FSDAweb\images" path.
+%             "(FSDA root)\helpfiles\FSDAweb\images" path. If this default
+%             folder does not exist and evalCode is true, it is created.
 %             Remark - if imageDir is not specified but outputDir is
 %             specified images will be save into the same folder of the
 %             HTML output file
@@ -771,8 +773,10 @@ if nargin>1
     end
     UserOptions=varargin(1:2:length(varargin));
 end
-outputDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb'];
-imagesDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb' fsep 'images'];
+defaultOutputDir=[pathFSDAstr fsep 'helpfiles' fsep 'FSDAweb'];
+defaultImagesDir=[defaultOutputDir fsep 'images'];
+outputDir=defaultOutputDir;
+imagesDir=defaultImagesDir;
 
 %  pathstr=docroot;
 %  outputDir=[pathstr fsep 'FSDA'];
@@ -825,8 +829,12 @@ if nargin>1
         error('FSDA:publishFS:WrongInputOpt','ErrWrngSeeAlso must be a logical scalar.');
     end
 
-    checkimageDir = strcmp(UserOptions,'imagesDir');
-    checkoutputDir = strcmp(UserOptions,'outputDir');
+    % An empty value ('') is equivalent to not specifying the option
+    checkimageDir = strcmp(UserOptions,'imagesDir') & ~isempty(options.imagesDir);
+    checkoutputDir = strcmp(UserOptions,'outputDir') & ~isempty(options.outputDir);
+    if isempty(outputDir)
+        outputDir=defaultOutputDir;
+    end
 
     %             Remark - if imageDir is not specified but outputDir is
     %             specified images will be saved into the same folder of the
@@ -838,6 +846,16 @@ if nargin>1
         imagesDir=options.imagesDir;
     else
     end
+end
+
+% Check the output folder before running the examples, because these create a
+% temporary subfolder inside outputDir. The default folders are created if
+% they do not exist, while a missing user supplied folder is an error.
+if write2file || evalCode
+    checkOutputFolder(outputDir,defaultOutputDir,pathFSDAstr);
+end
+if evalCode && strcmp(fullfile(imagesDir),fullfile(defaultImagesDir))
+    checkOutputFolder(imagesDir,defaultImagesDir,pathFSDAstr);
 end
 
 %% Open input .m file, put it in a string and do a series of preliminary operations
@@ -4256,10 +4274,6 @@ end
 %% Write the completed page atomically after parsing and diagnostics succeed.
 if write2file
     outputFile=fullfile(outputDir,[name '.html']);
-    if exist(outputDir,'dir')~=7
-        error('FSDA:publishFS:WrngOutFolder', ...
-            'Output directory does not exist: %s',outputDir);
-    end
     outputTempFile=tempname(outputDir);
     [file1ID,openMessage]=fopen(outputTempFile,'w','n','UTF-8');
     outputTempGuard=onCleanup(@() cleanupOutputTemp(file1ID,outputTempFile));
@@ -4281,6 +4295,33 @@ if write2file
     clear outputTempGuard
 end
 
+end
+
+
+% checkOutputFolder = this inner function checks that folder exists. If it does
+% not exist, it is created when it is the default folder (also if the default
+% path has been passed explicitly, as publishFSallFiles does), otherwise an
+% error is thrown.
+function checkOutputFolder(folder,defaultFolder,pathFSDAstr)
+if isfolder(folder)
+    return
+end
+% fullfile normalizes the file separators; a trailing one is ignored
+isDefault=strcmp(regexprep(fullfile(folder),'[\\/]+$',''),fullfile(defaultFolder));
+if ~isDefault
+    error('FSDA:publishFS:WrngOutFolder', ...
+        'Output directory does not exist: %s',folder);
+end
+if isempty(pathFSDAstr)
+    error('FSDA:publishFS:WrngOutFolder', ...
+        'FSDA root not found: cannot create the default output directory');
+end
+% mkdir also creates the missing parent folders
+[mkdirOK,mkdirMessage]=mkdir(folder);
+if ~mkdirOK
+    error('FSDA:publishFS:WrngOutFolder', ...
+        'Could not create default output directory %s: %s',folder,mkdirMessage);
+end
 end
 
 
