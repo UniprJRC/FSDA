@@ -46,9 +46,8 @@ function brushMMRegressionResidualsVsEfficiency(exampleIndex,executionMode)
 % Examples:
 %
 %{
-
-    % Open the GUI or run the Stars-data example.
     % Interactive_example
+    % Open the GUI or run the Stars-data example.    
     brushMMRegressionResidualsVsEfficiency
 %}
 %
