@@ -100,7 +100,6 @@ else
 end
 end
 
-%FScategory:GUI
 
 function [y,X] = loadRegressionData(exampleIndex)
 switch exampleIndex
