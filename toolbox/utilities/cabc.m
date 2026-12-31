@@ -48,9 +48,10 @@ function cabc()
     % closed
 %}
 
-%{
+%{   
     % Use of routine cabc inside GUI brushRES.
-    brushRES
+    % Interactive_example
+     brushRobustResidualIndexPlot
 %}
 
 %% Beginning of code
