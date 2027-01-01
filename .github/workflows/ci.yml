@@ -1,65 +1,143 @@
-# This is a basic workflow to help you get started with MATLAB Actions
-
 name: FSDA CI tests
 
-# Controls when the action will run. 
 on:
-  # Triggers the workflow on push or pull request events but only for the main branch
   push:
-    branches: [ master ]
+    branches: [master]
   pull_request:
-    branches: [ master ]
-
-  # Allows you to run this workflow manually from the Actions tab (nice)
+    branches: [master]
   workflow_dispatch:
-      
+
+permissions:
+  contents: read
 
 jobs:
-  # This workflow contains a single job called "build"
   build:
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-latest]
-        release: [latest]
-        fxtest: [regression, regressionTS, regressionLTSts, regressionEXT, graphics, multivariate, multivariate-clustering, regression-clustering, mixsim, utilities, tclustMULT, tclustMULTgpcm]
-
-    
-    # The type of runner that the job will run on
-    runs-on: ${{matrix.platform}}
-    
-    # Crucial for creating environment variables for runAllMyTestsFS.m
+        fxtest:
+          - regression
+          - regressionTS
+          - regressionLTSts
+          - regressionEXT
+          - graphics
+          - multivariate
+          - multivariate-clustering
+          - regression-clustering
+          - mixsim
+          - utilities
+          - tclustMULT
+          - tclustMULTgpcm
+          - FMvol
+          - Probability-Distribution
     env:
-      CATEGORY_TO_TEST:  ${{matrix.fxtest}}
-    # Steps represent a sequence of tasks that will be executed as part of the job
+      CATEGORY_TO_TEST: ${{ matrix.fxtest }}
+
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
-      
-          
-      - name: Cache MATLAB
-        id: cache-matlab
-        uses: actions/cache@v4
+      - uses: actions/checkout@v7
         with:
-          path: ${{ runner.tool_cache }}/MATLAB
-          key: ${{ matrix.platform }}-${{ matrix.release }}
-            
-      # Sets up MATLAB on the GitHub Actions runner
-      - name: Setup MATLAB
-        uses: matlab-actions/setup-matlab@v2
-        with: 
-          release: ${{matrix.release}}
-          products: |
+          persist-credentials: false
+
+      - name: Set up Python for the Yahoo Finance examples
+        if: matrix.fxtest == 'utilities'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install and verify yfinance
+        if: matrix.fxtest == 'utilities'
+        run: |
+          python -m pip install yfinance
+          python -c "import sys, yfinance; print(sys.executable, yfinance.__version__)"
+          echo "FSDA_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+
+      - name: Set up MATLAB and FSDA dependencies
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2026a
+          cache: true
+          products: >-
             Statistics_and_Machine_Learning_Toolbox
             Parallel_Computing_Toolbox
             Optimization_Toolbox
             Econometrics_Toolbox
+            Mapping_Toolbox
+            Bioinformatics_Toolbox
+            Financial_Toolbox
+            Text_Analytics_Toolbox
 
-      # Runs a set of commands using the runners shell
-      - name: Run MATLAB Tests
-        uses: matlab-actions/run-build@v2
+      # Configure Python and run the existing build task in the same MATLAB session.
+      - name: Run MATLAB tests for ${{ matrix.fxtest }}
+        id: matlab
+        uses: matlab-actions/run-command@v3
         with:
-          tasks: test
-          
+          command: >-
+            cd(getenv('GITHUB_WORKSPACE'));
+            diary(fullfile(pwd,'fsda-matlab.log'));
+            try,
+              category = getenv('CATEGORY_TO_TEST');
+              assert(~isempty(category),'Missing CATEGORY_TO_TEST');
+              fprintf('MATLAB %s, FSDA category %s\n',version,category);
+              if strcmp(category,'utilities'),
+                pyenv('Version',getenv('FSDA_PYTHON'));
+                disp(pyenv);
+                py.importlib.import_module('yfinance');
+              end;
+              buildtool('test','-verbosity','Verbose');
+            catch err,
+              disp(getReport(err,'extended','hyperlinks','off'));
+              diary('off');
+              rethrow(err);
+            end;
+            diary('off');
 
-          
+      - name: Summarize MATLAB results
+        if: ${{ !cancelled() && steps.matlab.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import html, os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          category = os.environ["CATEGORY_TO_TEST"]
+          folder = Path("toolbox") / f"tests-{category}"
+          junit = folder / f"test-{category}-report" / f"test-{category}-report.xml"
+          coverage = folder / f"coverage-{category}-report.xml"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              print(f"### FSDA {category}\n", file=summary)
+              if not junit.is_file() or not junit.stat().st_size:
+                  print("No JUnit report. Check the MATLAB step and diary for an early error.", file=summary)
+                  raise SystemExit(f"Missing or empty {junit}")
+              tests = list(ET.parse(junit).iter("testcase"))
+              issues = []
+              for case in tests:
+                  for item in case:
+                      if item.tag in ("error", "failure", "skipped"):
+                          name = case.get("classname", "") + " " + case.get("name", "")
+                          detail = item.get("message") or item.text or ""
+                          issues.append(f"{item.tag} | {name.strip()}\n{detail.strip()[:1200]}")
+                          break
+              print(f"{len(tests)} tests, {len(issues)} failed, errored or skipped.\n", file=summary)
+              for issue in issues[:30]:
+                  print(f"<pre>{html.escape(issue)}</pre>", file=summary)
+              if len(issues) > 30:
+                  print("See the JUnit artifact for the complete list.", file=summary)
+              if not tests or issues:
+                  raise SystemExit("Check the FSDA test summary and JUnit report.")
+              if not coverage.is_file() or not coverage.stat().st_size:
+                  raise SystemExit(f"Missing or empty {coverage}")
+          PY
+
+      - name: Save MATLAB diary, JUnit and Cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fsda-${{ matrix.fxtest }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            fsda-matlab.log
+            toolbox/tests-${{ matrix.fxtest }}/test-${{ matrix.fxtest }}-report/test-${{ matrix.fxtest }}-report.xml
+            toolbox/tests-${{ matrix.fxtest }}/coverage-${{ matrix.fxtest }}-report.xml
