@@ -6,7 +6,7 @@ name: Mex Windows
 on:
   push:
     paths:
-      - 'toolbox/+aux/*.c'
+      - 'toolbox/*aux/*.c'
       - 'toolbox/utilities_stat/private/DfM.C'
       - '.github/workflows/build-mex-windows.yml'
 
