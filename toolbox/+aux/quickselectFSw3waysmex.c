@@ -196,9 +196,12 @@ void
     int    haslv = 0, lp = 0, gs = 0, ge = 0;
     double lv = 0.0, Wg;
     
+    double last;                    // length of the previous scan
+    
     while ( BleichOverton )
     {
         position=-1;
+        last = INFINITY;
         
         //The internal loop is like in quickselectFS %%  
         while ( position != k )
@@ -252,6 +255,17 @@ void
                 continue;
             }
             
+            // Ordered data: if the last scan discarded too little, move another element in k,
+            // as in quickselectFSwmex. Necessary for a scan without the if
+            if (right-left > 0.875*last)
+            {
+                int j = left + (int)((right-left+1.0)*fmod(0.618034*((double)left+right+2.0), 1.0));
+                buffer = D[j]; D[j] = D[k]; D[k] = buffer;
+                buffer = W[j]; W[j] = W[k]; W[k] = buffer;
+                if (haslv && D[k] == lv) continue;      // the new pivot is a tie: pass [TIES 2]
+            }
+            last = right-left;
+            
             pivotD   = D[k];
             D[k]     = D[right];
             D[right] = pivotD;
@@ -262,20 +276,17 @@ void
             
             position = left;
             
-            for (int i = left; i <= right; i++)
+            for (int i = left; i < right; i++)
             {
-                if(D[i]<pivotD)
-                {
-                    buffer = D[i];
-                    D[i]   = D[position];
-                    D[position] = buffer;
-                    
-                    buffer = W[i];
-                    W[i]   = W[position];
-                    W[position] = buffer;
-                    
-                    position=position+1;
-                }
+                int smaller = D[i]<pivotD;
+                
+                // Always, also when D[i] is not smaller. The four values are read before they are written
+                double di = D[i],        wi = W[i];
+                double dp = D[position], wp = W[position];
+                D[i]        = dp;   W[i]        = wp;
+                D[position] = di;   W[position] = wi;
+                
+                position=position+smaller;
             }
             
             D[right]    = D[position];

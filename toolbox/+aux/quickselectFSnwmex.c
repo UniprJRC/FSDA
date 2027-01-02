@@ -40,6 +40,13 @@
  * k-1 on the whole array, and a new sum of all the weights on the left of
  * k), the cost becomes linear in practice for any p.
  *
+ * Halving rule: the guess of k supposes that the weights in the window are
+ * similar on the two sides of the solution. If they are not, a guess can
+ * discard only a few elements. After 7 selections that have not found the
+ * solution, k is therefore the middle position of the window, as in Croux and
+ * Rousseeuw (1992), and each selection discards at least half of it. With data
+ * in random order the expected cost is then linear for any weights.
+ *
  * Remark: n is taken from numel(D) and is no longer an input argument.
  * The only checks are those that avoid crashes: D and W must be double
  * arrays of the same length, and 0 < p <= 1.
@@ -156,6 +163,7 @@ void
     // the elements discarded on its left, Wa the weight in the window.
     int    lo = 0, hi = n-1;
     double L  = 0.0, Wa = sumW;
+    int nsel  = 0;             // selections made, for the halving rule
     
     // Numerical tolerance for Bleich-Overton condition
     double tol = fabs(sumW) * 2.2204460492503131e-16 * 100.0;  // 100 * eps(sumW)
@@ -180,6 +188,7 @@ void
     while ( BleichOverton )
     {
         position=-1;
+        last = INFINITY;    // a new selection starts: the length of the previous scan refers to another window
         
         //The internal loop is like in quickselectFS %%  
         while ( position != k )
@@ -305,6 +314,10 @@ void
             if (!(g < m))     k = hi;
             else if (g < 1.0) k = lo;
             else              k = lo + (int)g;
+            
+            // Halving rule: after 7 selections, the middle position.
+            if (++nsel >= 7)  k = lo + (hi-lo)/2;
+            
             left  = lo;
             right = hi;
         }
