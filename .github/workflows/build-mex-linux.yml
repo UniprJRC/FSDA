@@ -1,6 +1,6 @@
 # Compiles the C files that are new or modified in the push, for Linux. How: see build-mex.yml.
 # To compile all of them for Linux only, change this file (a comment is enough) and write [all] in
-# the commit message..
+# the commit message.
 name: Mex Linux
 
 on:
@@ -18,5 +18,5 @@ jobs:
     name: Linux
     uses: ./.github/workflows/build-mex.yml
     with:
-      os: ubuntu-24.04
+      os: ubuntu-22.04     # files compiled on 24.04 do not load on older systems (GLIBC_2.38)
       ext: mexa64
