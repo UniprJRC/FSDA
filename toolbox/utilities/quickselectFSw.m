@@ -167,6 +167,16 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %   - Nearly sorted data. The mex has the protection described in REMARK 3 of
 %     quickselectFS. The interpreted code does not have it, and its time can
 %     grow quadratically with n on nearly sorted data.
+%   - Halving rule. The new k is guessed from the weights, supposing that they
+%     are similar on the two sides of the solution. If they are not, as when
+%     each element is weighted by its own size, a guess can discard only a few
+%     elements. After 7 selections that have not found the solution, k is
+%     therefore the middle position of the window, as in Croux and Rousseeuw
+%     (1992), and each selection discards at least half of it. With data in
+%     random order the expected number of comparisons is then linear in n for
+%     any weights. The rule is a safeguard: usually fewer than 7 selections are
+%     enough. Similar safeguards are known for other algorithms (Musser, 1997).
+%     It is not used by options ties, wirth and fast.
 %   - Simplicity. Longer versions, which check the weights after each scan and
 %     collect the repeated values, were faster as mex and often also when
 %     interpreted. They were left out in the name of simplicity, in the spirit
@@ -189,7 +199,8 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %   weight on the left of k is L+sum(D(lo:k-1,2)). The core part of
 %   quickselectFS is then applied again on the window, with a new k guessed
 %   from the weight still needed and the mean weight in the window (point
-%   10). The process is iterated till success.
+%   10) or, after 7 selections, in the middle of the window (point 11). The
+%   process is iterated till success.
 %
 %   With respect to the first version, which moved k by one position at a
 %   time (k+1 or k-1) on D(k:n,:) or D(1:k,:) and summed again all the
@@ -209,6 +220,13 @@ function [kD , kW , kstar, varargout]  = quickselectFSw(D,W,p,nmex,nsort,kiniind
 %
 %   Gurwitz, C. (1990), Weighted median algorithms for L1 approximation,
 %   "BIT Numerical Mathematics", Vol. 30, pp. 301-310.
+%
+%   Croux, C. and Rousseeuw, P.J. (1992), Time-efficient algorithms for two
+%   highly robust estimators of scale, "Computational Statistics", Vol. 1,
+%   Physica-Verlag, pp. 411-428.
+%
+%   Musser, D.R. (1997), Introspective sorting and selection algorithms,
+%   "Software: Practice and Experience", Vol. 27, No. 8, pp. 983-993.
 %
 %   Floyd, R.W. and Rivest, R.L. (1975), Expected time bounds for selection,
 %   "Communications of the ACM", Vol. 18, No. 3, pp. 165-172.
@@ -677,6 +695,9 @@ p = p*sumW;
 %     of the elements discarded on its left, Wa the weight in the window.
 lo = 1; hi = n; L = 0; Wa = sumW;
 
+% 3d. Number of selections made, for the halving rule (point 11).
+nsel = 0;
+
 % 4. The external loop checks the condition on weights (point 6),  
 %    which generalises the ideas in Bleich and Overton (1983)
 BleichOverton = true;
@@ -768,6 +789,11 @@ while BleichOverton
         %     the mean weight in the window, Wa/(hi-lo+1). The sentinels of
         %     quickselectFS are set to the window.
         k     = min(max(lo + floor((p-L)/Wa*(hi-lo+1)), lo), hi);
+        
+        % 11. Halving rule: after 7 selections, k is the middle position.
+        nsel  = nsel+1;
+        if nsel >= 7, k = lo + floor((hi-lo)/2); end
+        
         left  = lo;
         right = hi;
     end
